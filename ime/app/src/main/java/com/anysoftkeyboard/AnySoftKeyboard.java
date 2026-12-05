@@ -18,7 +18,9 @@ package com.anysoftkeyboard;
 
 import android.content.Context;
 import android.content.Intent;
+import android.content.res.ColorStateList;
 import android.content.res.Configuration;
+import android.graphics.Color;
 import android.net.Uri;
 import android.os.Build;
 import android.os.IBinder;
@@ -32,13 +34,14 @@ import android.view.inputmethod.ExtractedText;
 import android.view.inputmethod.InputConnection;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.EditText;
+import android.widget.ImageView;
+import android.widget.TextView;
 import android.widget.Toast;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.appcompat.app.AlertDialog;
 import androidx.collection.SparseArrayCompat;
 import androidx.core.content.ContextCompat;
-import androidx.core.view.ViewCompat;
 import com.anysoftkeyboard.addons.PackagesChangedReceiver;
 import com.anysoftkeyboard.addons.UserUnlockedReceiver;
 import com.anysoftkeyboard.api.KeyCodes;
@@ -56,6 +59,7 @@ import com.anysoftkeyboard.keyboards.KeyboardSwitcher;
 import com.anysoftkeyboard.keyboards.KeyboardSwitcher.NextKeyboardType;
 import com.anysoftkeyboard.keyboards.views.AnyKeyboardView;
 import com.anysoftkeyboard.prefs.AnimationsLevel;
+import com.anysoftkeyboard.prefs.DirectBootAwareSharedPreferences;
 import com.anysoftkeyboard.rx.GenericOnError;
 import com.anysoftkeyboard.ui.VoiceInputNotInstalledActivity;
 import com.anysoftkeyboard.ui.dev.DevStripActionProvider;
@@ -70,6 +74,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
+import lt.klaviatura.advanced.AdvancedLtTheme;
 import net.evendanan.pixel.GeneralDialogController;
 
 /** Input method implementation for QWERTY-ish keyboard. */
@@ -91,7 +96,6 @@ public abstract class AnySoftKeyboard extends AnySoftKeyboardColorizeNavBar {
   private InputMethodManager mInputMethodManager;
   private VoiceRecognitionTrigger mVoiceRecognitionTrigger;
   private View mFullScreenExtractView;
-  private EditText mFullScreenExtractTextView;
 
   private boolean mAutoCap;
   private boolean mKeyboardAutoCap;
@@ -301,6 +305,7 @@ public abstract class AnySoftKeyboard extends AnySoftKeyboardColorizeNavBar {
         restarting);
 
     super.onStartInputView(attribute, restarting);
+    if (isExtractViewShown()) applyFullscreenEditorTheme();
 
     if (mVoiceRecognitionTrigger != null) {
       mVoiceRecognitionTrigger.onStartInputView();
@@ -807,24 +812,41 @@ public abstract class AnySoftKeyboard extends AnySoftKeyboardColorizeNavBar {
   @Override
   public View onCreateExtractTextView() {
     mFullScreenExtractView = super.onCreateExtractTextView();
-    if (mFullScreenExtractView != null) {
-      mFullScreenExtractTextView =
-          mFullScreenExtractView.findViewById(android.R.id.inputExtractEditText);
-    }
-
+    applyFullscreenEditorTheme();
     return mFullScreenExtractView;
   }
 
-  @Override
-  public void updateFullscreenMode() {
-    super.updateFullscreenMode();
-    InputViewBinder inputViewBinder = getInputView();
-    if (mFullScreenExtractView != null && inputViewBinder != null) {
-      final AnyKeyboardView anyKeyboardView = (AnyKeyboardView) inputViewBinder;
-      ViewCompat.setBackground(mFullScreenExtractView, anyKeyboardView.getBackground());
-      if (mFullScreenExtractTextView != null) {
-        mFullScreenExtractTextView.setTextColor(
-            anyKeyboardView.getCurrentResourcesHolder().getKeyTextColor());
+  private void applyFullscreenEditorTheme() {
+    if (mFullScreenExtractView == null) return;
+
+    final String mode =
+        DirectBootAwareSharedPreferences.create(this)
+            .getString(
+                getString(R.string.settings_key_fullscreen_editor_theme),
+                getString(R.string.settings_default_fullscreen_editor_theme));
+    final boolean light =
+        switch (mode) {
+          case "light" -> true;
+          case "dark" -> false;
+          default -> AdvancedLtTheme.isDay(this);
+        };
+    final int textColor = light ? Color.BLACK : Color.WHITE;
+    mFullScreenExtractView.setBackgroundColor(light ? 0xFFFAFAFA : 0xFF222222);
+
+    final EditText editor = mFullScreenExtractView.findViewById(android.R.id.inputExtractEditText);
+    if (editor != null) {
+      editor.setBackgroundTintList(ColorStateList.valueOf(Color.TRANSPARENT));
+      editor.setTextColor(textColor);
+      editor.setHintTextColor(light ? 0xFF595959 : 0xFFC4C4C4);
+    }
+
+    final View action = mFullScreenExtractView.findViewById(android.R.id.inputExtractAction);
+    if (action != null) {
+      action.setBackgroundTintList(ColorStateList.valueOf(light ? 0xFFE0E0E0 : 0xFF424242));
+      if (action instanceof TextView textAction) {
+        textAction.setTextColor(textColor);
+      } else if (action instanceof ImageView imageAction) {
+        imageAction.setImageTintList(ColorStateList.valueOf(textColor));
       }
     }
   }

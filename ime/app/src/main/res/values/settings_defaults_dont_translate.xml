@@ -21,6 +21,7 @@
     <bool name="settings_default_use_16_keys_symbols_keyboards">false</bool>
     <bool name="settings_default_landscape_fullscreen">true</bool>
     <bool name="settings_default_portrait_fullscreen">false</bool>
+    <string name="settings_default_fullscreen_editor_theme">keyboard</string>
     <bool name="settings_default_use_backword">true</bool>
     <bool name="settings_default_cycle_all_symbols">true</bool>
     <bool name="settings_default_use_volume_key_for_left_right">false</bool>

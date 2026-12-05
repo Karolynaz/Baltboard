@@ -1,18 +1,21 @@
 package com.anysoftkeyboard;
 
 import android.graphics.Color;
+import android.graphics.drawable.ColorDrawable;
 import android.view.View;
 import android.view.inputmethod.EditorInfo;
 import android.widget.EditText;
+import com.anysoftkeyboard.prefs.DirectBootAwareSharedPreferences;
+import com.menny.android.anysoftkeyboard.AnyApplication;
 import com.menny.android.anysoftkeyboard.R;
 import com.menny.android.anysoftkeyboard.SoftKeyboard;
+import lt.klaviatura.advanced.AdvancedLtTheme;
 import org.junit.After;
 import org.junit.Assert;
 import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.robolectric.Robolectric;
-import org.robolectric.Shadows;
 import org.robolectric.android.controller.ServiceController;
 
 @RunWith(AnySoftKeyboardRobolectricTestRunner.class)
@@ -78,47 +81,38 @@ public class AnySoftKeyboardTest {
   }
 
   @Test
-  public void testExtractViewThemeSet() throws Exception {
-    ServiceController<TestableAnySoftKeyboard> testableAnySoftKeyboardServiceController =
-        Robolectric.buildService(TestableAnySoftKeyboard.class);
-    TestableAnySoftKeyboard testableAnySoftKeyboard =
-        testableAnySoftKeyboardServiceController.create().get();
-    final EditorInfo editorInfo = TestableAnySoftKeyboard.createEditorInfoTextWithSuggestions();
+  public void testExtractViewFollowsKeyboardThemeBeforeInputViewExists() {
+    final SoftKeyboard keyboard = mAnySoftKeyboardUnderTest.create().get();
+    final var themes = AnyApplication.getKeyboardThemeFactory(keyboard);
+    themes.setAddOnEnabled(AdvancedLtTheme.STEVE_DARK, true);
 
-    testableAnySoftKeyboard.onCreateInputView();
-    testableAnySoftKeyboard.onStartInput(editorInfo, false);
-    testableAnySoftKeyboard.onStartInputView(editorInfo, false);
+    assertExtractViewColors(
+        keyboard.onCreateExtractTextView(), 0xFF222222, Color.WHITE, 0xFFC4C4C4);
 
-    final View extractView = testableAnySoftKeyboard.onCreateExtractTextView();
-    Assert.assertNotNull(extractView);
-
-    final EditText extractEditText = extractView.findViewById(android.R.id.inputExtractEditText);
-    Assert.assertNotNull(extractEditText);
-
-    testableAnySoftKeyboard.updateFullscreenMode();
-
-    Assert.assertEquals(
-        R.drawable.yochees_dark_main_background,
-        Shadows.shadowOf(extractView.getBackground()).getCreatedFromResId());
-    Assert.assertEquals(Color.WHITE, extractEditText.getTextColors().getDefaultColor());
+    themes.setAddOnEnabled(AdvancedLtTheme.STEVE_LIGHT, true);
+    assertExtractViewColors(
+        keyboard.onCreateExtractTextView(), 0xFFFAFAFA, Color.BLACK, 0xFF595959);
   }
 
   @Test
-  public void testExtractViewThemeNotSetWithoutInputViewCreated() throws Exception {
-    ServiceController<TestableAnySoftKeyboard> testableAnySoftKeyboardServiceController =
-        Robolectric.buildService(TestableAnySoftKeyboard.class);
-    TestableAnySoftKeyboard testableAnySoftKeyboard =
-        testableAnySoftKeyboardServiceController.create().get();
+  public void testExtractViewUsesExplicitThemeWithGlassEnabled() {
+    final SoftKeyboard keyboard = mAnySoftKeyboardUnderTest.create().get();
+    AnyApplication.getKeyboardThemeFactory(keyboard).setAddOnEnabled(AdvancedLtTheme.NIGHT, true);
+    DirectBootAwareSharedPreferences.create(keyboard)
+        .edit()
+        .putBoolean(keyboard.getString(R.string.settings_key_baltboard_glass), true)
+        .putString(keyboard.getString(R.string.settings_key_fullscreen_editor_theme), "light")
+        .apply();
 
-    final View extractView = testableAnySoftKeyboard.onCreateExtractTextView();
-    Assert.assertNotNull(extractView);
+    assertExtractViewColors(
+        keyboard.onCreateExtractTextView(), 0xFFFAFAFA, Color.BLACK, 0xFF595959);
+  }
 
+  private static void assertExtractViewColors(
+      View extractView, int background, int text, int hint) {
+    Assert.assertEquals(background, ((ColorDrawable) extractView.getBackground()).getColor());
     final EditText extractEditText = extractView.findViewById(android.R.id.inputExtractEditText);
-    Assert.assertNotNull(extractEditText);
-
-    testableAnySoftKeyboard.updateFullscreenMode();
-
-    Assert.assertNull(extractView.getBackground());
-    Assert.assertNotEquals(Color.WHITE, extractEditText.getTextColors().getDefaultColor());
+    Assert.assertEquals(text, extractEditText.getCurrentTextColor());
+    Assert.assertEquals(hint, extractEditText.getCurrentHintTextColor());
   }
 }

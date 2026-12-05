@@ -496,7 +496,8 @@ public final class AdvancedLtSettingsActivity extends AppCompatActivity {
                 new String[] {
                   "none", "minimal_aggressiveness", "medium_aggressiveness",
                   "high_aggressiveness", "extreme_aggressiveness"
-                }),
+                },
+                this::showCorrection),
             settingSwitch(
                 tr("Didžioji raidė sakinio pradžioje", "Auto-capitalization"),
                 tr("Naujas sakinys automatiškai pradedamas didžiąja raide", "Automatically capitalize the start of a sentence"),
@@ -698,6 +699,17 @@ public final class AdvancedLtSettingsActivity extends AppCompatActivity {
                 tr("Laikant telefoną stačiai teksto laukas užima visą ekraną", "Use a fullscreen text field while holding the phone upright"),
                 R.string.settings_key_portrait_fullscreen,
                 R.bool.settings_default_portrait_fullscreen),
+            choiceSetting(
+                tr("Viso ekrano redaktoriaus tema", "Fullscreen editor theme"),
+                R.string.settings_key_fullscreen_editor_theme,
+                R.string.settings_default_fullscreen_editor_theme,
+                new String[] {
+                  tr("Pagal klaviatūros temą", "Match keyboard theme"),
+                  tr("Šviesi", "Light"),
+                  tr("Tamsi", "Dark")
+                },
+                new String[] {"keyboard", "light", "dark"},
+                this::showAdvanced),
             settingSwitch(
                 tr("Derinti navigacijos juostos spalvą", "Match navigation bar color"),
                 tr("Apatinė sistemos juosta priderinama prie klaviatūros", "Match the bottom system bar to the keyboard"),
@@ -1223,7 +1235,8 @@ public final class AdvancedLtSettingsActivity extends AppCompatActivity {
       int keyResource,
       int defaultResource,
       @NonNull String[] labels,
-      @NonNull String[] values) {
+      @NonNull String[] values,
+      @NonNull Runnable refreshScreen) {
     final SharedPreferences preferences = keyboardPreferences();
     final String key = getString(keyResource);
     final String current = preferences.getString(key, getString(defaultResource));
@@ -1245,7 +1258,7 @@ public final class AdvancedLtSettingsActivity extends AppCompatActivity {
                     (dialog, which) -> {
                       preferences.edit().putString(key, values[which]).apply();
                       dialog.dismiss();
-                      showCorrection();
+                      refreshScreen.run();
                     })
                 .setNegativeButton(tr("Atšaukti", "Cancel"), null)
                 .show());
