@@ -158,6 +158,7 @@ public class AdvancedLtSettingsActivityTest {
   }
 
   @Test
+  @Config(sdk = 35)
   public void emojiScreenUsesCheckboxListWithoutPreviewImages() {
     try (ActivityController<AdvancedLtSettingsActivity> controller =
         Robolectric.buildActivity(AdvancedLtSettingsActivity.class).setup()) {
@@ -171,8 +172,7 @@ public class AdvancedLtSettingsActivityTest {
         final View child = categories.getChildAt(index);
         if (child instanceof CheckBox) checkboxCount++;
       }
-      Assert.assertEquals(
-          AnyApplication.getQuickTextKeyFactory(activity).getAllAddOns().size(), checkboxCount);
+      Assert.assertEquals(12, checkboxCount);
     }
   }
 

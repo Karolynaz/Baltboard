@@ -342,9 +342,9 @@ public final class AdvancedLtSettingsActivity extends AppCompatActivity {
     list.setId(R.id.advanced_lt_emoji_categories);
     list.setOrientation(LinearLayout.VERTICAL);
     list.setBackground(rounded(CARD, 28, 0, Color.TRANSPARENT));
-    final List<QuickTextKey> addOns = factory.getAllAddOns();
-    for (int index = 0; index < addOns.size(); index++) {
-      final QuickTextKey addOn = addOns.get(index);
+    for (QuickTextKey addOn : factory.getAllAddOns()) {
+      if (addOn.getEmojiCategoryIconResId() == 0) continue;
+      if (list.getChildCount() > 0) list.addView(divider(dp(56)));
       final CheckBox checkBox = new CheckBox(this);
       checkBox.setText(addOn.getName());
       checkBox.setTextColor(PRIMARY);
@@ -357,7 +357,6 @@ public final class AdvancedLtSettingsActivity extends AppCompatActivity {
       checkBox.setOnCheckedChangeListener(
           (button, checked) -> factory.setAddOnEnabled(addOn.getId(), checked));
       list.addView(checkBox, matchWrap());
-      if (index < addOns.size() - 1) list.addView(divider(dp(56)));
     }
     content.addView(list, sectionParams());
 

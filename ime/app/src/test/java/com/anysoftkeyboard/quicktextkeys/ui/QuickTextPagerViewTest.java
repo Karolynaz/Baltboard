@@ -8,6 +8,7 @@ import android.graphics.Color;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.widget.ImageView;
+import android.widget.LinearLayout;
 import com.anysoftkeyboard.AnySoftKeyboardRobolectricTestRunner;
 import com.anysoftkeyboard.keyboards.views.OnKeyboardActionListener;
 import com.anysoftkeyboard.quicktextkeys.QuickKeyHistoryRecords;
@@ -17,6 +18,8 @@ import com.anysoftkeyboard.theme.KeyboardTheme;
 import com.menny.android.anysoftkeyboard.AnyApplication;
 import com.menny.android.anysoftkeyboard.R;
 import java.util.Collections;
+import java.util.HashSet;
+import java.util.Set;
 import net.evendanan.pixel.ViewPagerWithDisable;
 import org.junit.Assert;
 import org.junit.Before;
@@ -24,6 +27,7 @@ import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.mockito.Mockito;
 import org.robolectric.Shadows;
+import org.robolectric.annotation.Config;
 import org.robolectric.shadows.ShadowView;
 
 @RunWith(AnySoftKeyboardRobolectricTestRunner.class)
@@ -86,8 +90,37 @@ public class QuickTextPagerViewTest {
     Assert.assertEquals(0, pager.getCurrentItem());
     android.widget.LinearLayout tabs = mUnderTest.findViewById(R.id.quick_text_category_tabs);
     Assert.assertEquals(15, tabs.getChildCount());
+    assertDistinctCategoryIcons(tabs);
     tabs.getChildAt(1).performClick();
     Assert.assertEquals(1, pager.getCurrentItem());
+  }
+
+  @Test
+  @Config(sdk = {24, 35})
+  public void modernEmojiPickerIncludesSceneryAndUsesDistinctIcons() {
+    mUnderTest.setOnKeyboardActionListener(Mockito.mock(OnKeyboardActionListener.class));
+
+    ViewPagerWithDisable pager = mUnderTest.findViewById(R.id.quick_text_keyboards_pager);
+    LinearLayout tabs = mUnderTest.findViewById(R.id.quick_text_category_tabs);
+    Assert.assertEquals(13, tabs.getChildCount());
+    assertDistinctCategoryIcons(tabs);
+
+    final int sceneryPosition = 8;
+    View sceneryTab = tabs.getChildAt(sceneryPosition);
+    Assert.assertEquals(
+        mUnderTest.getContext().getText(R.string.unicode_scape_quick_text_key_name),
+        sceneryTab.getContentDescription());
+    sceneryTab.performClick();
+    Assert.assertEquals(sceneryPosition, pager.getCurrentItem());
+  }
+
+  private static void assertDistinctCategoryIcons(LinearLayout tabs) {
+    Set<Integer> icons = new HashSet<>();
+    for (int position = 0; position < tabs.getChildCount(); position++) {
+      ImageView tab = (ImageView) tabs.getChildAt(position);
+      int icon = Shadows.shadowOf(tab.getDrawable()).getCreatedFromResId();
+      Assert.assertTrue("Repeated category icon for " + tab.getContentDescription(), icons.add(icon));
+    }
   }
 
   @Test

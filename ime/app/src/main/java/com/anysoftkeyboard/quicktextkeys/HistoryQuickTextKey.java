@@ -33,6 +33,11 @@ public class HistoryQuickTextKey extends QuickTextKey {
   }
 
   @Override
+  public int getEmojiCategoryIconResId() {
+    return R.drawable.advanced_lt_ic_emoji_recents;
+  }
+
+  @Override
   public List<String> getPopupListNames() {
     final List<QuickKeyHistoryRecords.HistoryKey> currentHistory =
         mQuickKeyHistoryRecords.getCurrentHistory();

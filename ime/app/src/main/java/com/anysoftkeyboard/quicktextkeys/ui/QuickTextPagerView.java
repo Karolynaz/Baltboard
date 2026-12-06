@@ -77,9 +77,10 @@ public class QuickTextPagerView extends LinearLayout
     tabs.removeAllViews();
     for (int position = 0; position < adapter.getCount(); position++) {
       final int tabPosition = position;
+      QuickTextKey category = categories.get(position);
       ImageButton tab = new ImageButton(getContext());
-      tab.setImageResource(categoryIconFor(categories.get(position)));
-      tab.setContentDescription(adapter.getPageTitle(position));
+      tab.setImageResource(category.getEmojiCategoryIconResId());
+      tab.setContentDescription(category.getName());
       tab.setBackgroundColor(android.graphics.Color.TRANSPARENT);
       tab.setPadding(dp(13), dp(13), dp(13), dp(13));
       tab.setScaleType(ImageView.ScaleType.FIT_CENTER);
@@ -87,38 +88,6 @@ public class QuickTextPagerView extends LinearLayout
       tabs.addView(tab, new LinearLayout.LayoutParams(dp(52), dp(52)));
     }
     updateSelectedCategory(startIndex, tabTitleTextColor.getDefaultColor());
-  }
-
-  private int categoryIconFor(QuickTextKey category) {
-    if (category instanceof HistoryQuickTextKey) {
-      return R.drawable.advanced_lt_ic_emoji_recents;
-    }
-    final int popup = category.getPopupKeyboardResId();
-    if (popup == R.xml.quick_text_unicode_emoticons) {
-      return R.drawable.advanced_lt_ic_emoji_all;
-    } else if (popup == R.xml.quick_text_unicode_people) {
-      return R.drawable.advanced_lt_ic_emoji_people;
-    } else if (popup == R.xml.quick_text_unicode_gestures) {
-      return R.drawable.advanced_lt_ic_emoji_gestures;
-    } else if (popup == R.xml.quick_text_unicode_accessories) {
-      return R.drawable.advanced_lt_ic_emoji_accessories;
-    } else if (popup == R.xml.quick_text_unicode_animals
-        || popup == R.xml.quick_text_unicode_nature) {
-      return R.drawable.advanced_lt_ic_emoji_animals;
-    } else if (popup == R.xml.quick_text_unicode_food) {
-      return R.drawable.advanced_lt_ic_emoji_food;
-    } else if (popup == R.xml.quick_text_unicode_activity) {
-      return R.drawable.advanced_lt_ic_emoji_activity;
-    } else if (popup == R.xml.quick_text_unicode_office) {
-      return R.drawable.advanced_lt_ic_emoji_objects;
-    } else if (popup == R.xml.quick_text_unicode_signs
-        || popup == R.xml.quick_text_unicode_occasions) {
-      return R.drawable.advanced_lt_ic_emoji_symbols;
-    } else if (popup == R.xml.quick_text_unicode_flags) {
-      return R.drawable.advanced_lt_ic_emoji_flags;
-    } else {
-      return R.drawable.advanced_lt_ic_emoji_home;
-    }
   }
 
   private void updateSelectedCategory(int selectedPosition, int normalColor) {
@@ -208,7 +177,7 @@ public class QuickTextPagerView extends LinearLayout
     list.add(historyQuickTextKey);
     // Then the Unicode emoji categories. Legacy text smileys and kaomoji do not belong here.
     for (QuickTextKey key : AnyApplication.getQuickTextKeyFactory(context).getEnabledAddOns()) {
-      if (isEmojiCategory(key)) list.add(key);
+      if (key.getEmojiCategoryIconResId() != 0) list.add(key);
     }
 
     final QuickTextUserPrefs quickTextUserPrefs = new QuickTextUserPrefs(context);
@@ -300,24 +269,6 @@ public class QuickTextPagerView extends LinearLayout
     if (imageView != null && imageView.getDrawable() != null) {
       imageView.getDrawable().setColorFilter(color, PorterDuff.Mode.SRC_IN);
     }
-  }
-
-  private boolean isEmojiCategory(QuickTextKey key) {
-    final int popup = key.getPopupKeyboardResId();
-    return popup == R.xml.quick_text_unicode_emoticons
-        || popup == R.xml.quick_text_unicode_people
-        || popup == R.xml.quick_text_unicode_gestures
-        || popup == R.xml.quick_text_unicode_accessories
-        || popup == R.xml.quick_text_unicode_animals
-        || popup == R.xml.quick_text_unicode_nature
-        || popup == R.xml.quick_text_unicode_food
-        || popup == R.xml.quick_text_unicode_transport
-        || popup == R.xml.quick_text_unicode_signs
-        || popup == R.xml.quick_text_unicode_city
-        || popup == R.xml.quick_text_unicode_activity
-        || popup == R.xml.quick_text_unicode_office
-        || popup == R.xml.quick_text_unicode_occasions
-        || popup == R.xml.quick_text_unicode_flags;
   }
 
   private int dp(int value) {

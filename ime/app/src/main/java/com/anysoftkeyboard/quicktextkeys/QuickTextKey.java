@@ -19,8 +19,11 @@ package com.anysoftkeyboard.quicktextkeys;
 import android.content.Context;
 import android.content.res.Resources;
 import android.content.res.TypedArray;
+import androidx.annotation.DrawableRes;
 import androidx.annotation.Nullable;
 import com.anysoftkeyboard.addons.AddOnImpl;
+import com.menny.android.anysoftkeyboard.BuildConfig;
+import com.menny.android.anysoftkeyboard.R;
 import java.util.Arrays;
 import java.util.List;
 
@@ -95,6 +98,31 @@ public class QuickTextKey extends AddOnImpl {
 
   public int getPopupKeyboardResId() {
     return mPopupKeyboardResId;
+  }
+
+  /** Returns the icon for a built-in emoji category, or zero for other quick text. */
+  @DrawableRes
+  public int getEmojiCategoryIconResId() {
+    if (!BuildConfig.APPLICATION_ID.equals(getPackageName())) return INVALID_RES_ID;
+
+    return switch (getPopupKeyboardResId()) {
+      case R.xml.quick_text_unicode_emoticons -> R.drawable.advanced_lt_ic_emoji_all;
+      case R.xml.quick_text_unicode_people -> R.drawable.advanced_lt_ic_emoji_people;
+      case R.xml.quick_text_unicode_gestures -> R.drawable.advanced_lt_ic_emoji_gestures;
+      case R.xml.quick_text_unicode_accessories -> R.drawable.advanced_lt_ic_emoji_accessories;
+      case R.xml.quick_text_unicode_animals -> R.drawable.advanced_lt_ic_emoji_animals;
+      case R.xml.quick_text_unicode_nature -> R.drawable.advanced_lt_ic_emoji_nature;
+      case R.xml.quick_text_unicode_food -> R.drawable.advanced_lt_ic_emoji_food;
+      case R.xml.quick_text_unicode_transport -> R.drawable.advanced_lt_ic_emoji_transport;
+      case R.xml.quick_text_unicode_signs -> R.drawable.advanced_lt_ic_emoji_symbols;
+      case R.xml.quick_text_unicode_city -> R.drawable.advanced_lt_ic_emoji_home;
+      case R.xml.quick_text_unicode_scape -> R.drawable.advanced_lt_ic_emoji_scape;
+      case R.xml.quick_text_unicode_activity -> R.drawable.advanced_lt_ic_emoji_activity;
+      case R.xml.quick_text_unicode_office -> R.drawable.advanced_lt_ic_emoji_objects;
+      case R.xml.quick_text_unicode_occasions -> R.drawable.advanced_lt_ic_emoji_occasions;
+      case R.xml.quick_text_unicode_flags -> R.drawable.advanced_lt_ic_emoji_flags;
+      default -> INVALID_RES_ID;
+    };
   }
 
   public List<String> getPopupListNames() {
