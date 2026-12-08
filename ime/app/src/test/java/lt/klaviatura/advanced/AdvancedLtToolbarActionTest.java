@@ -120,6 +120,18 @@ public class AdvancedLtToolbarActionTest {
     Assert.assertEquals(View.VISIBLE, emoji.getVisibility());
   }
 
+  @Test
+  public void inflatingWhileObscuredStartsGone() {
+    final AdvancedLtToolbarAction action =
+        new AdvancedLtToolbarAction(() -> {}, () -> {}, () -> {}, () -> {}, () -> {});
+    action.onOtherActionVisibilityChanged(true);
+    final View toolbar = action.inflateActionView(new FrameLayout(RuntimeEnvironment.getApplication()));
+    Assert.assertEquals(View.GONE, toolbar.getVisibility());
+    action.onOtherActionVisibilityChanged(false);
+    Assert.assertEquals(View.VISIBLE, toolbar.getVisibility());
+    action.onRemoved();
+  }
+
   private ImageButton findFirstImageButton(View view) {
     if (view instanceof ImageButton) return (ImageButton) view;
     if (view instanceof android.view.ViewGroup) {

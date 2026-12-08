@@ -84,9 +84,14 @@ public abstract class AnySoftKeyboardInlineSuggestions extends AnySoftKeyboardSu
             getResources().getDimensionPixelOffset(R.dimen.inline_suggestion_min_width),
             getResources().getDimensionPixelOffset(R.dimen.inline_suggestion_min_height));
     // max size is the keyboard
+    final int maxWidth = Math.max(
+        smallestSize.getWidth(),
+        inputViewContainer.getWidth() > 0
+            ? inputViewContainer.getWidth()
+            : getResources().getDisplayMetrics().widthPixels);
     final Size biggestSize =
         new Size(
-            inputViewContainer.getWidth(),
+            maxWidth,
             getResources().getDimensionPixelOffset(R.dimen.inline_suggestion_max_height));
 
     UiVersions.StylesBuilder stylesBuilder = UiVersions.newStylesBuilder();
@@ -161,12 +166,14 @@ public abstract class AnySoftKeyboardInlineSuggestions extends AnySoftKeyboardSu
     cleanUpInlineLayouts(false);
 
     var inputViewContainer = getInputViewContainer();
+    if (inputViewContainer == null || !(getInputView() instanceof AnyKeyboardView actualInputView)) {
+      return null;
+    }
     Context viewContext = inputViewContainer.getContext();
     var lister =
         (ScrollViewAsMainChild)
             LayoutInflater.from(viewContext)
                 .inflate(R.layout.inline_suggestions_list, inputViewContainer, false);
-    final var actualInputView = (AnyKeyboardView) getInputView();
     actualInputView.resetInputView();
     var params = lister.getLayoutParams();
     params.height = inputViewContainer.getHeight();
@@ -222,7 +229,7 @@ public abstract class AnySoftKeyboardInlineSuggestions extends AnySoftKeyboardSu
         info.getSource(),
         info.isPinned(),
         info.getType(),
-        String.join(",", info.getAutofillHints()));
+        info.getAutofillHints() == null ? "" : String.join(",", info.getAutofillHints()));
     inlineSuggestion.inflate(
         viewContext,
         size,

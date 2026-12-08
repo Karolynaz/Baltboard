@@ -64,7 +64,7 @@ public abstract class AnySoftKeyboardColorizeNavBar extends AnySoftKeyboardIncog
             .subscribe(
                 val ->
                     mExtraBottomPadding =
-                        Math.max(0, (int) getResources().getDisplayMetrics().density * val),
+                        Math.max(0, Math.round(getResources().getDisplayMetrics().density * val)),
                 GenericOnError.onError("settings_key_bottom_extra_padding_in_portrait")));
   }
 

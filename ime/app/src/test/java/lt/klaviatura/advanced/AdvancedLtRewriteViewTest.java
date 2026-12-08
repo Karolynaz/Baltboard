@@ -43,4 +43,20 @@ public class AdvancedLtRewriteViewTest {
     panel.setBottomOffset(40); panel.setBottomOffset(40);
     Assert.assertEquals(base+40,panel.getPaddingBottom());
   }
+  @Test public void refreshThemeUpdatesSurfaceCardAndTextColors() {
+    var context = getApplicationContext();
+    var factory = com.menny.android.anysoftkeyboard.AnyApplication.getKeyboardThemeFactory(context);
+    factory.setAddOnEnabled(AdvancedLtTheme.NIGHT, true);
+    AdvancedLtRewriteView panel = new AdvancedLtRewriteView(context, () -> {});
+    factory.setAddOnEnabled(AdvancedLtTheme.DAY, true);
+    panel.refreshTheme();
+    Assert.assertEquals(AdvancedLtTheme.surface(context),
+        ((android.graphics.drawable.ColorDrawable) panel.getBackground()).getColor());
+    LinearLayout card = (LinearLayout) panel.getChildAt(1);
+    TextView body = (TextView) ((ScrollView) card.getChildAt(0)).getChildAt(0);
+    Assert.assertEquals(AdvancedLtTheme.text(context), body.getCurrentTextColor());
+    LinearLayout toolbar = (LinearLayout) panel.getChildAt(0);
+    TextView title = (TextView) toolbar.getChildAt(2);
+    Assert.assertEquals(AdvancedLtTheme.text(context), title.getCurrentTextColor());
+  }
 }

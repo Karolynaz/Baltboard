@@ -66,6 +66,7 @@ public final class AdvancedLtSuggestionActions {
     mContainer = container;
     container.addStripAction(mBackProvider, true);
     container.addStripAction(mMoreProvider, false);
+    if (mThemeSubscription != null) mThemeSubscription.dispose();
     mThemeSubscription = com.anysoftkeyboard.theme.KeyboardThemeFactory.observeCurrentTheme(container.getContext())
         .subscribe(theme -> {
           dismissPopup();
@@ -107,7 +108,8 @@ public final class AdvancedLtSuggestionActions {
   }
 
   private void showAllSuggestions() {
-    if (mContainer == null || mMoreButton == null || mSuggestions.isEmpty()) {
+    if (mContainer == null || mMoreButton == null || mSuggestions.isEmpty()
+        || !mMoreButton.isAttachedToWindow() || mMoreButton.getWindowToken() == null) {
       return;
     }
     dismissPopup();
@@ -132,6 +134,7 @@ public final class AdvancedLtSuggestionActions {
       suggestionView.setTextSize(19f);
       suggestionView.setGravity(Gravity.CENTER);
       suggestionView.setSingleLine(true);
+      suggestionView.setEllipsize(android.text.TextUtils.TruncateAt.END);
       suggestionView.setPadding(dp(8), 0, dp(8), 0);
       suggestionView.setOnClickListener(
           ignored -> {
@@ -227,6 +230,7 @@ public final class AdvancedLtSuggestionActions {
         mMoreButton = button;
         updateMoreBackground();
       }
+      updateVisibility();
       return button;
     }
 

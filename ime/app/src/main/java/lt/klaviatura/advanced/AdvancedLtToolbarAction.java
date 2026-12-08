@@ -167,7 +167,7 @@ public final class AdvancedLtToolbarAction
         .subscribe(theme -> tintButtons(toolbar,
             AdvancedLtTheme.isLightTheme(theme.getId())
                 ? Color.rgb(51, 51, 51) : Color.WHITE));
-    toolbar.setVisibility(mVisible ? View.VISIBLE : View.GONE);
+    toolbar.setVisibility(mVisible && !mObscured ? View.VISIBLE : View.GONE);
     return toolbar;
   }
 
@@ -191,7 +191,7 @@ public final class AdvancedLtToolbarAction
   }
 
   private int hintStartMargin() {
-    return 61 + (mAiEnabled ? 47 : 0) + (mTranslateEnabled && mTranslateAction != null ? 50 : 0);
+    return 61 + (mAiEnabled ? 50 : 0) + (mTranslateEnabled && mTranslateAction != null ? 50 : 0);
   }
 
   public void setClipboardHint(String text, Runnable pasteAction, Runnable dismissAction) {
@@ -217,7 +217,7 @@ public final class AdvancedLtToolbarAction
       String preview = mClipboardText.substring(0, Math.min(mClipboardText.length(), 160))
           .replace('\n', ' ').replace('\r', ' ');
       mClipboardHint.setText(preview);
-      boolean lt = "lt".equals(mClipboardHint.getResources().getConfiguration().locale.getLanguage());
+      boolean lt = AdvancedLtTheme.isLithuanian(mClipboardHint.getContext());
       mClipboardHint.setContentDescription((lt ? "Įklijuoti: " : "Paste: ") + preview);
     }
   }

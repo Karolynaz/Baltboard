@@ -21,9 +21,12 @@ import android.content.Intent;
 import android.content.res.ColorStateList;
 import android.content.res.Configuration;
 import android.graphics.Color;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.RippleDrawable;
 import android.net.Uri;
 import android.os.Build;
 import android.os.IBinder;
+import android.text.InputType;
 import android.text.TextUtils;
 import android.util.Log;
 import android.view.KeyEvent;
@@ -34,7 +37,6 @@ import android.view.inputmethod.ExtractedText;
 import android.view.inputmethod.InputConnection;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.EditText;
-import android.widget.ImageView;
 import android.widget.TextView;
 import android.widget.Toast;
 import androidx.annotation.NonNull;
@@ -61,6 +63,7 @@ import com.anysoftkeyboard.keyboards.views.AnyKeyboardView;
 import com.anysoftkeyboard.prefs.AnimationsLevel;
 import com.anysoftkeyboard.prefs.DirectBootAwareSharedPreferences;
 import com.anysoftkeyboard.rx.GenericOnError;
+import com.anysoftkeyboard.theme.KeyboardTheme;
 import com.anysoftkeyboard.ui.VoiceInputNotInstalledActivity;
 import com.anysoftkeyboard.ui.dev.DevStripActionProvider;
 import com.anysoftkeyboard.ui.dev.DeveloperUtils;
@@ -75,6 +78,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import lt.klaviatura.advanced.AdvancedLtTheme;
+import lt.klaviatura.advanced.FullscreenEditorMode;
 import net.evendanan.pixel.GeneralDialogController;
 
 /** Input method implementation for QWERTY-ish keyboard. */
@@ -346,13 +350,15 @@ public abstract class AnySoftKeyboard extends AnySoftKeyboardColorizeNavBar {
   public boolean onEvaluateFullscreenMode() {
     if (getCurrentInputEditorInfo() != null) {
       final EditorInfo editorInfo = getCurrentInputEditorInfo();
+      if (editorInfo.inputType == InputType.TYPE_NULL) return false;
       if ((editorInfo.imeOptions & EditorInfo.IME_FLAG_NO_FULLSCREEN) != 0) {
         // if the view DOES NOT want fullscreen, then do what it wants
         Logger.d(
             TAG,
             "Will not go to Fullscreen because input view requested" + " IME_FLAG_NO_FULLSCREEN");
         return false;
-      } else if ((editorInfo.imeOptions & EditorInfo.IME_FLAG_NO_EXTRACT_UI) != 0) {
+      }
+      if ((editorInfo.imeOptions & EditorInfo.IME_FLAG_NO_EXTRACT_UI) != 0) {
         Logger.d(
             TAG,
             "Will not go to Fullscreen because input view requested" + " IME_FLAG_NO_EXTRACT_UI");
@@ -360,11 +366,28 @@ public abstract class AnySoftKeyboard extends AnySoftKeyboardColorizeNavBar {
       }
     }
 
-    if (getCurrentOrientation() == Configuration.ORIENTATION_LANDSCAPE) {
-      return mUseFullScreenInputInLandscape;
-    } else {
-      return mUseFullScreenInputInPortrait;
+    return switch (FullscreenEditorMode.get(this)) {
+      case NEVER -> false;
+      case ALWAYS -> true;
+      case SPLIT -> KeyboardSwitcher.shouldSplitKeyboard(
+          getResources(),
+          getAvailableKeyboardWidth(),
+          DirectBootAwareSharedPreferences.create(this)
+              .getBoolean(getString(R.string.settings_key_baltboard_split_wide_keyboard), false));
+      case LANDSCAPE -> getCurrentOrientation() == Configuration.ORIENTATION_LANDSCAPE;
+      case PORTRAIT -> getCurrentOrientation() == Configuration.ORIENTATION_PORTRAIT;
+    };
+  }
+
+  protected final int getAvailableKeyboardWidth() {
+    final var inputView = getInputView();
+    if (inputView instanceof View keyboard) {
+      if (keyboard.getWidth() > 0) {
+        return keyboard.getWidth() - keyboard.getPaddingLeft() - keyboard.getPaddingRight();
+      }
+      return inputView.getThemedKeyboardDimens().getKeyboardMaxWidth();
     }
+    return getResources().getDisplayMetrics().widthPixels;
   }
 
   private void setKeyboardStatusIcon() {
@@ -811,9 +834,25 @@ public abstract class AnySoftKeyboard extends AnySoftKeyboardColorizeNavBar {
 
   @Override
   public View onCreateExtractTextView() {
-    mFullScreenExtractView = super.onCreateExtractTextView();
+    mFullScreenExtractView =
+        getLayoutInflater().inflate(R.layout.advanced_lt_fullscreen_editor, null, false);
+    // Keep this action independent of the host app's Next, Send, and Search actions.
+    mFullScreenExtractView.findViewById(R.id.advanced_lt_fullscreen_editor_done)
+        .setOnClickListener(ignored -> requestHideSelf(0));
     applyFullscreenEditorTheme();
     return mFullScreenExtractView;
+  }
+
+  @Override
+  public void onUpdateExtractingVisibility(EditorInfo ei) {
+    super.onUpdateExtractingVisibility(ei);
+    if (isExtractViewShown()) applyFullscreenEditorTheme();
+  }
+
+  @Override
+  protected void onThemeChanged(@NonNull KeyboardTheme theme) {
+    super.onThemeChanged(theme);
+    if (isExtractViewShown()) applyFullscreenEditorTheme();
   }
 
   private void applyFullscreenEditorTheme() {
@@ -831,24 +870,31 @@ public abstract class AnySoftKeyboard extends AnySoftKeyboardColorizeNavBar {
           default -> AdvancedLtTheme.isDay(this);
         };
     final int textColor = light ? Color.BLACK : Color.WHITE;
-    mFullScreenExtractView.setBackgroundColor(light ? 0xFFFAFAFA : 0xFF222222);
-
+    final View card = mFullScreenExtractView.findViewById(R.id.advanced_lt_fullscreen_editor_card);
+    card.setBackground(fullscreenEditorSurface(light ? 0xFFFAFAFA : 0xFF222222, 24));
     final EditText editor = mFullScreenExtractView.findViewById(android.R.id.inputExtractEditText);
-    if (editor != null) {
-      editor.setBackgroundTintList(ColorStateList.valueOf(Color.TRANSPARENT));
-      editor.setTextColor(textColor);
-      editor.setHintTextColor(light ? 0xFF595959 : 0xFFC4C4C4);
+    editor.setTextColor(textColor);
+    editor.setHintTextColor(light ? 0xFF595959 : 0xFFC4C4C4);
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+      final GradientDrawable cursor = new GradientDrawable();
+      cursor.setSize(Math.max(1, Math.round(2 * getResources().getDisplayMetrics().density)), 1);
+      cursor.setColor(textColor);
+      editor.setTextCursorDrawable(cursor);
     }
 
-    final View action = mFullScreenExtractView.findViewById(android.R.id.inputExtractAction);
-    if (action != null) {
-      action.setBackgroundTintList(ColorStateList.valueOf(light ? 0xFFE0E0E0 : 0xFF424242));
-      if (action instanceof TextView textAction) {
-        textAction.setTextColor(textColor);
-      } else if (action instanceof ImageView imageAction) {
-        imageAction.setImageTintList(ColorStateList.valueOf(textColor));
-      }
-    }
+    final TextView done = mFullScreenExtractView.findViewById(R.id.advanced_lt_fullscreen_editor_done);
+    done.setTextColor(textColor);
+    done.setBackground(new RippleDrawable(
+        ColorStateList.valueOf(light ? 0x24000000 : 0x30FFFFFF),
+        fullscreenEditorSurface(light ? 0xFFE0E0E0 : 0xFF424242, 24),
+        null));
+  }
+
+  private GradientDrawable fullscreenEditorSurface(int color, int radiusDp) {
+    final GradientDrawable surface = new GradientDrawable();
+    surface.setColor(color);
+    surface.setCornerRadius(radiusDp * getResources().getDisplayMetrics().density);
+    return surface;
   }
 
   @Override

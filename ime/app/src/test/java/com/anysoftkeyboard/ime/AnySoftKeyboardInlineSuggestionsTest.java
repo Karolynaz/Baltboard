@@ -358,4 +358,34 @@ public class AnySoftKeyboardInlineSuggestionsTest extends AnySoftKeyboardBaseTes
     //                        .getInputViewContainer()
     //                        .findViewById(R.id.inline_suggestions_scroller));
   }
+
+  @Test
+  public void onCreateInlineSuggestionsRequestFallsBackWhenContainerHasZeroWidth() {
+    simulateOnStartInputFlow();
+    var container = mAnySoftKeyboardUnderTest.getInputViewContainer();
+    container.layout(0, 0, 0, 0);
+    var request = mAnySoftKeyboardUnderTest.onCreateInlineSuggestionsRequest(new Bundle());
+    Assert.assertNotNull(request);
+    var spec = request.getInlinePresentationSpecs().get(0);
+    Assert.assertTrue(spec.getMaxSize().getWidth() >= spec.getMinSize().getWidth());
+  }
+
+  @Test
+  public void showSuggestionsHandlesNullAutofillHints() {
+    simulateOnStartInputFlow();
+    var inlineView = Mockito.mock(InlineContentView.class);
+    var response = mockResponse((String[]) null, inlineView);
+    Assert.assertTrue(mAnySoftKeyboardUnderTest.onInlineSuggestionsResponse(response));
+    var rootView =
+        mAnySoftKeyboardUnderTest
+            .getInputViewContainer()
+            .findViewById(R.id.inline_suggestions_strip_root);
+    Shadows.shadowOf(rootView).getOnClickListener().onClick(rootView);
+    var lister =
+        (ScrollViewAsMainChild)
+            mAnySoftKeyboardUnderTest
+                .getInputViewContainer()
+                .findViewById(R.id.inline_suggestions_list);
+    Assert.assertEquals(1, lister.getItemsCount());
+  }
 }

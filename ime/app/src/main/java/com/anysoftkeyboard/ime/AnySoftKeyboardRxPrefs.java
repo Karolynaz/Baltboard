@@ -25,8 +25,6 @@ public abstract class AnySoftKeyboardRxPrefs extends AnySoftKeyboardDialogProvid
 
   protected boolean mPrefsAutoSpace;
   protected boolean mHideKeyboardWhenPhysicalKeyboardUsed;
-  protected boolean mUseFullScreenInputInLandscape;
-  protected boolean mUseFullScreenInputInPortrait;
   protected boolean mSwitchKeyboardOnSpace;
   protected boolean mIsDoubleSpaceChangesToPeriod;
   protected int mMultiTapTimeout;
@@ -71,24 +69,6 @@ public abstract class AnySoftKeyboardRxPrefs extends AnySoftKeyboardDialogProvid
             .subscribe(
                 value -> mHideKeyboardWhenPhysicalKeyboardUsed = value,
                 GenericOnError.onError("settings_key_hide_soft_when_physical")));
-    addDisposable(
-        mRxPrefs
-            .getBoolean(
-                R.string.settings_key_landscape_fullscreen,
-                R.bool.settings_default_landscape_fullscreen)
-            .asObservable()
-            .subscribe(
-                value -> mUseFullScreenInputInLandscape = value,
-                GenericOnError.onError("settings_key_landscape_fullscreen")));
-    addDisposable(
-        mRxPrefs
-            .getBoolean(
-                R.string.settings_key_portrait_fullscreen,
-                R.bool.settings_default_portrait_fullscreen)
-            .asObservable()
-            .subscribe(
-                value -> mUseFullScreenInputInPortrait = value,
-                GenericOnError.onError("settings_key_portrait_fullscreen")));
     addDisposable(
         mRxPrefs
             .getBoolean(

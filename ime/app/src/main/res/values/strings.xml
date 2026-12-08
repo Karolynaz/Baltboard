@@ -21,6 +21,7 @@
     <string name="advanced_lt_clipboard_delete">Delete</string>
     <string name="advanced_lt_clipboard_cancel">Cancel</string>
     <string name="advanced_lt_clipboard_empty">Clipboard is empty</string>
+    <string name="advanced_lt_clipboard_favorites_empty">No favorite clips</string>
     <string name="advanced_lt_clipboard_delete_confirmation">Delete %1$d item?</string>
     <string name="advanced_lt_clipboard_delete_confirmation_plural">Delete %1$d items?</string>
     

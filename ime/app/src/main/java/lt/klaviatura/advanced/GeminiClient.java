@@ -12,6 +12,7 @@ import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicLong;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
@@ -30,11 +31,19 @@ public final class GeminiClient {
       + "omit details, answer questions in the text or add explanations. If the text is already "
       + "natural English, return it unchanged.";
   private volatile HttpURLConnection mConnection;
-  private volatile long mGeneration;
+  private final AtomicLong mGeneration = new AtomicLong();
+
   public void cancel() {
-    mGeneration++;
-    HttpURLConnection connection = mConnection;
-    if (connection != null) connection.disconnect();
+    mGeneration.incrementAndGet();
+    final HttpURLConnection connection = mConnection;
+    mConnection = null;
+    if (connection != null) disconnectAsync(connection);
+  }
+
+  private static void disconnectAsync(@NonNull HttpURLConnection connection) {
+    final Thread thread = new Thread(connection::disconnect, "gemini-disconnect");
+    thread.setDaemon(true);
+    thread.start();
   }
 
   public interface Callback {
@@ -84,12 +93,16 @@ public final class GeminiClient {
 
   public void correct(String text, String language, String apiKey, String model,
       String prompt, String provider, Callback callback) {
-    long generation = ++mGeneration;
+    if (mExecutor.isShutdown()) return;
+    final long generation = mGeneration.incrementAndGet();
     mExecutor.execute(() -> {
-      if (generation != mGeneration) return;
-      Result result = "gemini".equals(provider) ? request(text, language, apiKey, model, prompt)
-          : requestOther(text, language, apiKey, model, prompt, provider);
-      mMainHandler.post(() -> { if (generation == mGeneration) callback.onComplete(result); });
+      if (generation != mGeneration.get()) return;
+      Result result = "gemini".equals(provider)
+          ? request(text, language, apiKey, model, prompt, generation)
+          : requestOther(text, language, apiKey, model, prompt, provider, generation);
+      mMainHandler.post(() -> {
+        if (generation == mGeneration.get()) callback.onComplete(result);
+      });
     });
   }
 
@@ -99,10 +112,20 @@ public final class GeminiClient {
     mMainHandler.removeCallbacksAndMessages(null);
   }
 
-  private Result requestOther(String text, String language, String key, String model, String prompt, String provider) {
+  private Result requestOther(
+      String text,
+      String language,
+      String apiKey,
+      String model,
+      String prompt,
+      String provider,
+      long generation) {
     HttpURLConnection connection = null;
     try {
-      if (model == null || model.isBlank()) return Result.error("Enter a model ID in settings.");
+      final String trimmedKey = apiKey == null ? "" : apiKey.trim();
+      if (trimmedKey.isEmpty()) return Result.error("Enter an API key in settings.");
+      final String trimmedModel = model == null ? "" : model.trim();
+      if (trimmedModel.isEmpty()) return Result.error("Enter a model ID in settings.");
       boolean claude = "claude".equals(provider);
       String endpoint;
       switch (provider) {
@@ -111,32 +134,44 @@ public final class GeminiClient {
         case "claude": endpoint = "https://api.anthropic.com/v1/messages"; break;
         default: return Result.error("Unsupported provider.");
       }
-      connection = (HttpURLConnection)new URL(endpoint).openConnection();
+      connection = (HttpURLConnection) new URL(endpoint).openConnection();
       mConnection = connection;
+      if (generation != mGeneration.get()) return Result.error("Cancelled.");
       connection.setInstanceFollowRedirects(false);
       connection.setRequestMethod("POST");
       connection.setConnectTimeout(12000); connection.setReadTimeout(45000);
       connection.setDoOutput(true);
       connection.setRequestProperty("Content-Type", "application/json; charset=utf-8");
-      JSONObject body = new JSONObject().put("model",model);
-      String instruction = buildSystemPrompt(language,prompt);
-      JSONArray input = new JSONArray().put(new JSONObject().put("role","user").put("content",text));
+      JSONObject body = new JSONObject().put("model", trimmedModel);
+      String instruction = buildSystemPrompt(language, prompt);
+      JSONArray input = new JSONArray().put(new JSONObject().put("role", "user").put("content", text));
       if (claude) {
-        connection.setRequestProperty("x-api-key",key);
-        connection.setRequestProperty("anthropic-version","2023-06-01");
-        body.put("system",instruction).put("messages",input).put("max_tokens",8192);
+        connection.setRequestProperty("x-api-key", trimmedKey);
+        connection.setRequestProperty("anthropic-version", "2023-06-01");
+        body.put("system", instruction).put("messages", input).put("max_tokens", 8192);
       } else {
-        connection.setRequestProperty("Authorization","Bearer " + key);
-        body.put("input",new JSONArray().put(new JSONObject().put("role","system").put("content",instruction))
-            .put(input.getJSONObject(0))).put("store",false).put("max_output_tokens",8192);
+        connection.setRequestProperty("Authorization", "Bearer " + trimmedKey);
+        body.put("input", new JSONArray()
+            .put(new JSONObject().put("role", "system").put("content", instruction))
+            .put(input.getJSONObject(0))).put("store", false).put("max_output_tokens", 8192);
       }
-      try (OutputStream out = connection.getOutputStream()) { out.write(body.toString().getBytes(StandardCharsets.UTF_8)); }
+      try (OutputStream out = connection.getOutputStream()) {
+        out.write(body.toString().getBytes(StandardCharsets.UTF_8));
+      }
       int status = connection.getResponseCode();
       if (status == 429) return Result.error("Request limit reached. Please try later.");
-      if (status < 200 || status >= 300) return Result.error("Request failed (" + status + "). Check your key, model and connection.");
-      return parseOtherResponse(text,readFully(connection.getInputStream()),claude);
-    } catch (Exception ignored) { return Result.error("Connection failed or the response was invalid. Please try again."); }
-    finally { if (connection != null) connection.disconnect(); if (mConnection == connection) mConnection = null; }
+      if (status < 200 || status >= 300) {
+        final InputStream errorStream = connection.getErrorStream();
+        return parseOtherApiError(
+            provider, status, errorStream == null ? "" : readFully(errorStream), trimmedKey);
+      }
+      return parseOtherResponse(text, readFully(connection.getInputStream()), claude);
+    } catch (Exception ignored) {
+      return Result.error("Connection failed or the response was invalid. Please try again.");
+    } finally {
+      if (connection != null) connection.disconnect();
+      if (mConnection == connection) mConnection = null;
+    }
   }
 
   static Result parseOtherResponse(String original, String response, boolean claude) {
@@ -168,11 +203,16 @@ public final class GeminiClient {
       @NonNull String text,
       @NonNull String language,
       @NonNull String apiKey,
-      @NonNull String model, String prompt) {
+      @NonNull String model,
+      String prompt,
+      long generation) {
     HttpURLConnection connection = null;
     try {
-      final String safeModel = model.isBlank() || "Gemini".equalsIgnoreCase(model.trim())
-          ? AdvancedLtSettingsActivity.DEFAULT_MODEL : model.trim();
+      final String trimmedKey = apiKey == null ? "" : apiKey.trim();
+      if (trimmedKey.isEmpty()) return Result.error("Enter an API key in settings.");
+      final String trimmedModel = model == null ? "" : model.trim();
+      final String safeModel = trimmedModel.isEmpty() || "Gemini".equalsIgnoreCase(trimmedModel)
+          ? AdvancedLtSettingsActivity.DEFAULT_MODEL : trimmedModel;
       if (!safeModel.matches("[A-Za-z0-9._-]+")) return Result.error("Invalid model name.");
       final URL url =
           new URL(
@@ -181,13 +221,14 @@ public final class GeminiClient {
                   + ":generateContent");
       connection = (HttpURLConnection) url.openConnection();
       mConnection = connection;
+      if (generation != mGeneration.get()) return Result.error("Cancelled.");
       connection.setInstanceFollowRedirects(false);
       connection.setRequestMethod("POST");
       connection.setConnectTimeout(12_000);
       connection.setReadTimeout(30_000);
       connection.setDoOutput(true);
       connection.setRequestProperty("Content-Type", "application/json; charset=utf-8");
-      connection.setRequestProperty("x-goog-api-key", apiKey);
+      connection.setRequestProperty("x-goog-api-key", trimmedKey);
 
       final JSONObject body = new JSONObject();
       body.put(
@@ -225,7 +266,8 @@ public final class GeminiClient {
       final int responseCode = connection.getResponseCode();
       if (responseCode < 200 || responseCode >= 300) {
         final InputStream errorStream = connection.getErrorStream();
-        return parseApiError(responseCode, errorStream == null ? "" : readFully(errorStream), apiKey);
+        return parseApiError(
+            responseCode, errorStream == null ? "" : readFully(errorStream), trimmedKey);
       }
 
       final String response = readFully(connection.getInputStream());
@@ -244,11 +286,38 @@ public final class GeminiClient {
       JSONObject error = new JSONObject(response).getJSONObject("error");
       detail = error.optString("status") + ": " + error.optString("message");
     } catch (Exception ignored) { }
-    if (apiKey != null && !apiKey.isEmpty()) detail = detail.replace(apiKey, "[redacted]");
-    detail = detail.replaceAll("AIza[A-Za-z0-9_-]+", "[redacted]");
-    if (detail.length() > 700) detail = detail.substring(0, 700);
+    detail = redactSecrets(detail, apiKey);
     return Result.error("Gemini (HTTP " + code + "). " + (detail.isBlank()
         ? "Request failed. Check your model, API access and connection." : detail));
+  }
+
+  static Result parseOtherApiError(String provider, int code, String response, String apiKey) {
+    String detail = "";
+    try {
+      JSONObject error = new JSONObject(response).getJSONObject("error");
+      String type = error.optString("type");
+      String message = error.optString("message");
+      detail = type.isEmpty() ? message : type + ": " + message;
+    } catch (Exception ignored) { }
+    detail = redactSecrets(detail, apiKey);
+    String label = switch (provider == null ? "" : provider) {
+      case "openai" -> "OpenAI";
+      case "grok" -> "Grok";
+      case "claude" -> "Claude";
+      default -> "AI";
+    };
+    return Result.error(label + " (HTTP " + code + "). " + (detail.isBlank()
+        ? "Check your key, model and connection." : detail));
+  }
+
+  private static String redactSecrets(String detail, String apiKey) {
+    String safe = detail == null ? "" : detail;
+    if (apiKey != null && !apiKey.isEmpty()) safe = safe.replace(apiKey, "[redacted]");
+    safe = safe.replaceAll("AIza[A-Za-z0-9_-]+", "[redacted]")
+        .replaceAll("sk-[A-Za-z0-9_-]+", "[redacted]")
+        .replaceAll("xai-[A-Za-z0-9_-]+", "[redacted]");
+    if (safe.length() > 700) safe = safe.substring(0, 700);
+    return safe;
   }
 
   @NonNull
@@ -284,15 +353,24 @@ public final class GeminiClient {
     } catch (Exception ignored) { return Result.error("Invalid response. Text was not changed."); }
   }
 
-  static Result parseCorrection(String original,String output) {
+  static Result parseCorrection(String original, String output) {
     try {
-      JSONObject result = new JSONObject(output);
+      JSONObject result = new JSONObject(stripCodeFence(output));
       String status = result.getString("status");
       if ("unchanged".equals(status)) return Result.success(original);
       if (!"corrected".equals(status) || !(result.opt("text") instanceof String)
-          || result.getString("text").isBlank()) return Result.error("Gemini could not correct this text.");
+          || result.getString("text").isBlank()) return Result.error("Could not process this text.");
       return Result.success(result.getString("text"));
     } catch (Exception ignored) { return Result.error("Invalid response. Text was not changed."); }
+  }
+
+  private static String stripCodeFence(String raw) {
+    if (raw == null) return "";
+    String trimmed = raw.trim();
+    if (!trimmed.startsWith("```") || !trimmed.endsWith("```")) return trimmed;
+    int firstNewline = trimmed.indexOf('\n');
+    if (firstNewline < 0 || firstNewline >= trimmed.length() - 3) return trimmed;
+    return trimmed.substring(firstNewline + 1, trimmed.length() - 3).trim();
   }
 
   static String buildSystemPrompt(String language, String prompt) {

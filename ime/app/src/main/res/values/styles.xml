@@ -14,6 +14,10 @@
 -->
 <resources xmlns:android="http://schemas.android.com/apk/res/android">
 
+    <style name="AdvancedLtInputMethodTheme" parent="@android:style/Theme.DeviceDefault.InputMethod">
+        <item name="android:imeFullscreenBackground">@null</item>
+    </style>
+
     <style name="KeyPreviewAnimationExtend">
         <item name="android:windowEnterAnimation">@anim/key_preview_extend_in</item>
         <item name="android:windowExitAnimation">@anim/key_preview_extend_out</item>

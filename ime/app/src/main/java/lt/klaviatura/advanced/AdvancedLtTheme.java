@@ -1,15 +1,17 @@
 package lt.klaviatura.advanced;
 
 import android.content.Context;
+import android.content.res.ColorStateList;
 import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
-import android.content.res.ColorStateList;
+import android.os.Build;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.ImageView;
 import android.widget.TextView;
 import com.menny.android.anysoftkeyboard.AnyApplication;
 import com.menny.android.anysoftkeyboard.R;
+import java.util.Locale;
 
 /** Shared colors for the keyboard's auxiliary panels, independent of the host app theme. */
 public final class AdvancedLtTheme {
@@ -31,6 +33,16 @@ public final class AdvancedLtTheme {
   }
 
   private AdvancedLtTheme() {}
+
+  public static boolean isLithuanian(Context context) {
+    final Locale locale;
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+      locale = context.getResources().getConfiguration().getLocales().get(0);
+    } else {
+      locale = context.getResources().getConfiguration().locale;
+    }
+    return locale != null && "lt".equalsIgnoreCase(locale.getLanguage());
+  }
 
   public static boolean isDay(Context context) {
     return isLightTheme(AnyApplication.getKeyboardThemeFactory(context).getEnabledAddOn().getId());

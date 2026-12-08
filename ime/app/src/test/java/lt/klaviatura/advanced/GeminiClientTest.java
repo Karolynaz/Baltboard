@@ -65,4 +65,21 @@ public class GeminiClientTest {
     openai.put("status","incomplete");
     Assert.assertFalse(GeminiClient.parseOtherResponse("text",openai.toString(),false).isSuccess());
   }
+  @Test public void markdownCodeFencedJsonIsParsedAcrossProviders() throws Exception {
+    String fenced = "```json\n{\"status\":\"corrected\",\"text\":\"Fixed.\"}\n```";
+    Assert.assertEquals("Fixed.", GeminiClient.parseCorrection("text", fenced).text);
+    JSONObject claude = new JSONObject().put("stop_reason", "end_turn").put("content", new JSONArray()
+        .put(new JSONObject().put("type", "text").put("text", fenced)));
+    Assert.assertEquals("Fixed.", GeminiClient.parseOtherResponse("text", claude.toString(), true).text);
+  }
+  @Test public void otherProviderErrorExtractsMessageWithoutLeakingKey() {
+    GeminiClient.Result result = GeminiClient.parseOtherApiError("openai", 401,
+        "{\"error\":{\"type\":\"invalid_request_error\",\"message\":\"Bad key sk-secret123 and custom-key\"}}",
+        "custom-key");
+    Assert.assertFalse(result.isSuccess());
+    Assert.assertTrue(result.error.contains("OpenAI (HTTP 401)"));
+    Assert.assertTrue(result.error.contains("invalid_request_error"));
+    Assert.assertFalse(result.error.contains("sk-secret123"));
+    Assert.assertFalse(result.error.contains("custom-key"));
+  }
 }

@@ -48,6 +48,7 @@ public class QuickTextPagerView extends LinearLayout
   private DefaultSkinTonePrefTracker mDefaultSkinTonePrefTracker;
   private DefaultGenderPrefTracker mDefaultGenderPrefTracker;
   private lt.klaviatura.advanced.AdvancedLtBackspaceButton mFloatingBackspace;
+  private ViewPager.OnPageChangeListener mPageChangeListener;
 
   public QuickTextPagerView(Context context) {
     super(context);
@@ -69,6 +70,10 @@ public class QuickTextPagerView extends LinearLayout
       List<QuickTextKey> categories,
       ViewPager.OnPageChangeListener onPageChangeListener,
       int startIndex) {
+    if (mPageChangeListener != null) {
+      pager.removeOnPageChangeListener(mPageChangeListener);
+    }
+    mPageChangeListener = onPageChangeListener;
     pager.setAdapter(adapter);
     pager.setCurrentItem(startIndex);
     pager.addOnPageChangeListener(onPageChangeListener);

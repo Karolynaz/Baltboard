@@ -24,11 +24,13 @@ import android.content.Intent;
 import android.content.res.Configuration;
 import android.graphics.PixelFormat;
 import android.graphics.drawable.Drawable;
+import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.text.TextUtils;
 import android.view.View;
 import android.view.Window;
+import android.view.WindowManager;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputConnection;
 import androidx.annotation.NonNull;
@@ -77,7 +79,7 @@ public class SoftKeyboard extends PublicNotices {
   private long mInputSessionId;
   private final Handler mClipboardHintHandler = new Handler(Looper.getMainLooper());
   private long mConsumedClipboardTimestamp;
-  private Window mGlassWindow;
+  private Window mTransparentWindow;
   private Drawable mOpaqueWindowBackground;
   private int mOpaqueWindowFormat;
   private final Runnable mRefreshClipboardHint = this::refreshClipboardHint;
@@ -98,6 +100,7 @@ public class SoftKeyboard extends PublicNotices {
 
   @Override
   public void onCreate() {
+    setTheme(R.style.AdvancedLtInputMethodTheme);
     super.onCreate();
     if (DELAY_SELECTION_UPDATES) mDelayer = new Handler(Looper.getMainLooper());
     mGeminiClient = new GeminiClient();
@@ -124,6 +127,8 @@ public class SoftKeyboard extends PublicNotices {
     if (mGeminiClient != null) mGeminiClient.close();
     closeRewrite(false);
     detachToolbar();
+    mTransparentWindow = null;
+    mOpaqueWindowBackground = null;
     super.onDestroy();
   }
 
@@ -146,17 +151,17 @@ public class SoftKeyboard extends PublicNotices {
   }
 
   private void updateKeyboardGeometry() {
-    if (!(getInputView() instanceof View keyboard)) return;
-    final int width = keyboard.getWidth() > 0
-        ? keyboard.getWidth() - keyboard.getPaddingLeft() - keyboard.getPaddingRight()
-        : getInputView().getThemedKeyboardDimens().getKeyboardMaxWidth();
+    if (getInputView() == null) return;
     final var preferences = DirectBootAwareSharedPreferences.create(this);
     final boolean wider =
         preferences.getBoolean(getString(R.string.settings_key_baltboard_wider_key_spacing), true);
     final boolean split = preferences.getBoolean(
         getString(R.string.settings_key_baltboard_split_wide_keyboard), false);
     getKeyboardSwitcher().setKeyboardGeometry(
-        width, wider, split, isInputViewShown() ? getCurrentInputEditorInfo() : null);
+        getAvailableKeyboardWidth(), wider, split, isInputViewShown() ? getCurrentInputEditorInfo() : null);
+    if (isInputViewShown() && isFullscreenMode() != onEvaluateFullscreenMode()) {
+      updateFullscreenMode();
+    }
   }
 
   @Override
@@ -170,23 +175,47 @@ public class SoftKeyboard extends PublicNotices {
   }
 
   private void updateGlassBackground() {
-    final var container = getInputViewContainer();
-    if (container == null || getWindow() == null || getWindow().getWindow() == null) return;
+    if (getWindow() == null || getWindow().getWindow() == null) return;
     final Window window = getWindow().getWindow();
-    final boolean enabled = AdvancedLtTheme.usesGlass(this);
-    if (enabled && mGlassWindow != window) {
-      mGlassWindow = window;
+    final boolean glass = AdvancedLtTheme.usesGlass(this);
+    updateWindowBackground(window, isFullscreenMode(), glass);
+    final var container = getInputViewContainer();
+    if (container != null) {
+      container.setGlassBackground(glass ? AdvancedLtTheme.glassBackground(this) : null);
+    }
+  }
+
+  @Override
+  public void onConfigureWindow(Window window, boolean fullscreen, boolean candidatesOnly) {
+    super.onConfigureWindow(window, fullscreen, candidatesOnly);
+    updateWindowBackground(window, fullscreen, AdvancedLtTheme.usesGlass(this));
+  }
+
+  private void updateWindowBackground(Window window, boolean fullscreen, boolean glass) {
+    final boolean transparent = fullscreen || glass;
+    if (transparent && mTransparentWindow != window) {
+      mTransparentWindow = window;
       mOpaqueWindowBackground = window.getDecorView().getBackground();
       mOpaqueWindowFormat = window.getAttributes().format;
       window.setBackgroundDrawableResource(android.R.color.transparent);
       window.setFormat(PixelFormat.TRANSLUCENT);
-    } else if (!enabled && mGlassWindow == window) {
+    } else if (!transparent && mTransparentWindow == window) {
       window.setBackgroundDrawable(mOpaqueWindowBackground);
       window.setFormat(mOpaqueWindowFormat);
       mOpaqueWindowBackground = null;
-      mGlassWindow = null;
+      mTransparentWindow = null;
     }
-    container.setGlassBackground(enabled ? AdvancedLtTheme.glassBackground(this) : null);
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+      final var attributes = window.getAttributes();
+      final int flag = WindowManager.LayoutParams.FLAG_BLUR_BEHIND;
+      final int radius = glass ? Math.min(32, Math.round(8 * getResources().getDisplayMetrics().density)) : 0;
+      final int flags = glass ? attributes.flags | flag : attributes.flags & ~flag;
+      if (attributes.getBlurBehindRadius() != radius || attributes.flags != flags) {
+        attributes.setBlurBehindRadius(radius);
+        attributes.flags = flags;
+        window.setAttributes(attributes);
+      }
+    }
   }
 
   @Override
@@ -255,8 +284,7 @@ public class SoftKeyboard extends PublicNotices {
 
     abortCorrectionAndResetPredictionState(false);
     cleanUpQuickTextKeyboard(false);
-    final AnyKeyboardView actualInputView = (AnyKeyboardView) getInputView();
-    if (actualInputView == null) return;
+    if (!(getInputView() instanceof AnyKeyboardView actualInputView)) return;
 
     final AdvancedLtClipboardView clipboardView =
         AdvancedLtClipboardView.create(
@@ -342,6 +370,7 @@ public class SoftKeyboard extends PublicNotices {
     if (editor == null || isTextPassword(editor) || isNumberPassword(editor)
         || getSuggest().isIncognitoMode() || android.os.Build.VERSION.SDK_INT < 26) return;
     ClipboardManager manager = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+    if (manager == null) return;
     try {
       android.content.ClipDescription description = manager.getPrimaryClipDescription();
       if (description == null) return;
@@ -415,7 +444,7 @@ public class SoftKeyboard extends PublicNotices {
     super.onThemeChanged(theme);
     if (!BuildConfig.TESTING_BUILD) updateGlassBackground();
     if (mAdvancedLtClipboardView != null) mAdvancedLtClipboardView.refreshTheme();
-    if (mRewriteView != null) mRewriteView.setBackgroundColor(AdvancedLtTheme.panelSurface(this));
+    if (mRewriteView != null) mRewriteView.refreshTheme();
   }
 
   @Override
@@ -551,7 +580,7 @@ public class SoftKeyboard extends PublicNotices {
   }
 
   private String checkText(String lithuanian, String english) {
-    return "lt".equals(getResources().getConfiguration().locale.getLanguage()) ? lithuanian : english;
+    return AdvancedLtTheme.isLithuanian(this) ? lithuanian : english;
   }
 
   private void closeRewrite(boolean reshow) {
@@ -587,11 +616,10 @@ public class SoftKeyboard extends PublicNotices {
     if (mAiRequestInFlight) return;
     if (mRewriteView == null) {
       KeyboardViewContainerView container = getInputViewContainer();
-      if (container == null || getInputView() == null) return;
-      closeAdvancedLtClipboard(true);
+      if (container == null || !(getInputView() instanceof AnyKeyboardView keyboard)) return;
+      closeAdvancedLtClipboard(false);
       cleanUpQuickTextKeyboard(false);
       abortCorrectionAndResetPredictionState(false);
-      AnyKeyboardView keyboard = (AnyKeyboardView)getInputView();
       keyboard.resetInputView();
       mRewriteView = new lt.klaviatura.advanced.AdvancedLtRewriteView(this, () -> closeRewrite(true), translate);
       container.addView(mRewriteView, new android.view.ViewGroup.LayoutParams(
@@ -629,26 +657,43 @@ public class SoftKeyboard extends PublicNotices {
         prefs.getString(AdvancedLtSettingsActivity.modelPreference(provider), "gemini".equals(provider) ? AdvancedLtSettingsActivity.DEFAULT_MODEL : ""),
         instructions,
         provider,
-        result -> {
-          if (generation != mRewriteGeneration || panel != mRewriteView || capture.sessionId != mInputSessionId) return;
-          mAiRequestInFlight = false;
-          if (!result.isSuccess()) {
-            panel.error((translate ? checkText("Negaliu išversti šio teksto. ", "Could not translate this text. ")
-                : checkText("Negaliu pataisyti šio teksto. ", "Could not correct this text. ")) + result.error,
-                () -> startAiTextAction(translate));
-          } else if (capture.text.equals(result.text)) {
-            panel.message(translate ? checkText("Tekstas jau tinkamas anglų kalba.", "The text is already suitable English.")
-                : checkText("Klaidų neradau.", "No errors found."));
-          } else {
-            panel.result(result.text, () -> {
-              ClipboardManager clipboard = (ClipboardManager)getSystemService(Context.CLIPBOARD_SERVICE);
-              clipboard.setPrimaryClip(ClipData.newPlainText("Corrected text", result.text));
-              showToastMessage(checkText("Nukopijuota", "Copied"), true);
-            }, () -> {
-              if (replaceCapturedText(capture, result.text)) closeRewrite(true);
-            });
-          }
-        });
+        result -> onAiTextResult(translate, generation, panel, capture, result));
+  }
+
+  private void onAiTextResult(
+      boolean translate,
+      long generation,
+      @NonNull lt.klaviatura.advanced.AdvancedLtRewriteView panel,
+      @NonNull TextCapture capture,
+      @NonNull GeminiClient.Result result) {
+    if (generation != mRewriteGeneration || panel != mRewriteView) return;
+    mAiRequestInFlight = false;
+    if (capture.sessionId != mInputSessionId) {
+      panel.error(
+          checkText(
+              "Tekstas pasikeitė. Paleiskite veiksmą dar kartą.",
+              "The text changed. Run the action again."),
+          () -> startAiTextAction(translate));
+      return;
+    }
+    if (!result.isSuccess()) {
+      panel.error((translate ? checkText("Negaliu išversti šio teksto. ", "Could not translate this text. ")
+          : checkText("Negaliu pataisyti šio teksto. ", "Could not correct this text. ")) + result.error,
+          () -> startAiTextAction(translate));
+    } else if (capture.text.equals(result.text)) {
+      panel.message(translate ? checkText("Tekstas jau tinkamas anglų kalba.", "The text is already suitable English.")
+          : checkText("Klaidų neradau.", "No errors found."));
+    } else {
+      panel.result(result.text, () -> {
+        ClipboardManager clipboard = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+        if (clipboard != null) {
+          clipboard.setPrimaryClip(ClipData.newPlainText("Corrected text", result.text));
+          showToastMessage(checkText("Nukopijuota", "Copied"), true);
+        }
+      }, () -> {
+        if (replaceCapturedText(capture, result.text)) closeRewrite(true);
+      });
+    }
   }
 
   private TextCapture captureText() {
@@ -683,16 +728,19 @@ public class SoftKeyboard extends PublicNotices {
 
     final CharSequence beforeCursor = connection.getTextBeforeCursor(10001, 0);
     final CharSequence afterCursor = connection.getTextAfterCursor(10001, 0);
-    final String before = beforeCursor == null ? "" : beforeCursor.toString();
-    final String after = afterCursor == null ? "" : afterCursor.toString();
-    final String currentLeft = before;
-    final String currentRight = after;
+    if (beforeCursor == null || afterCursor == null) {
+      showToastMessage(checkText("Tekstas pasikeitė. Paleiskite veiksmą dar kartą.", "The text changed. Run the action again."), false);
+      return false;
+    }
+    final String currentLeft = beforeCursor.toString();
+    final String currentRight = afterCursor.toString();
     if (!capture.left.equals(currentLeft) || !capture.right.equals(currentRight)) {
       showToastMessage(checkText("Tekstas pasikeitė. Paleiskite veiksmą dar kartą.", "The text changed. Run the action again."), false);
       return false;
     }
     connection.beginBatchEdit();
     try {
+      connection.finishComposingText();
       return connection.deleteSurroundingText(capture.left.length(), capture.right.length())
           && connection.commitText(correctedText, 1);
     } finally { connection.endBatchEdit(); }

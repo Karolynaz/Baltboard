@@ -138,6 +138,22 @@ public class AdvancedLtClipboardViewTest {
     Assert.assertFalse(mView.handleBack());
   }
 
+  @Test
+  public void favoritesFilterShowsDedicatedEmptyMessageAndIgnoresHiddenSelectionClick() {
+    final TextView empty = mView.findViewById(R.id.advanced_lt_clipboard_empty);
+    mView.findViewById(R.id.advanced_lt_clipboard_favorites).performClick();
+    Assert.assertEquals(View.VISIBLE, empty.getVisibility());
+    Assert.assertEquals(
+        mView.getContext().getString(R.string.advanced_lt_clipboard_favorites_empty),
+        empty.getText().toString());
+
+    mView.findViewById(R.id.advanced_lt_clipboard_favorites).performClick();
+    mView.findViewById(R.id.advanced_lt_clipboard_start_delete).performClick();
+    mView.findViewById(R.id.advanced_lt_clipboard_favorites).performClick();
+    mView.onEntryClicked(0);
+    Assert.assertEquals(1, mView.getSelectedCount());
+  }
+
   private static final class FakeListener implements AdvancedLtClipboardView.Listener {
     private String pastedText;
     private List<Integer> deletedPositions = new ArrayList<>();

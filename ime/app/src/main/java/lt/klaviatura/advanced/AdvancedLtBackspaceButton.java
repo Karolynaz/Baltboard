@@ -60,7 +60,8 @@ public final class AdvancedLtBackspaceButton extends ImageButton {
         mHolding = true;
         mPointerId = event.getPointerId(0);
         setPressed(true);
-        getParent().requestDisallowInterceptTouchEvent(true);
+        final var parent = getParent();
+        if (parent != null) parent.requestDisallowInterceptTouchEvent(true);
         mListener.onPress(KeyCodes.DELETE);
         sendDelete();
         SharedPreferences prefs = DirectBootAwareSharedPreferences.create(getContext());

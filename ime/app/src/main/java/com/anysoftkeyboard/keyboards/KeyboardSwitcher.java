@@ -310,12 +310,9 @@ public class KeyboardSwitcher {
   public void setKeyboardGeometry(
       int width, boolean widerKeySpacing, boolean splitInLandscape, @Nullable EditorInfo editor) {
     if (width <= 0) return;
-    final boolean wide =
-        width >= mContext.getResources().getDisplayMetrics().density
-            * BaltboardKeyboardDimens.WIDE_WINDOW_DP;
-    final boolean split = wide && splitInLandscape
-        && mContext.getResources().getConfiguration().orientation
-            == android.content.res.Configuration.ORIENTATION_LANDSCAPE;
+    final var resources = mContext.getResources();
+    final boolean wide = isWideKeyboard(resources, width);
+    final boolean split = shouldSplitKeyboard(resources, width, splitInLandscape);
     if (mKeyboardGeometryWidth == width
         && mWideKeyboard == wide
         && mWiderKeySpacing == widerKeySpacing
@@ -336,6 +333,17 @@ public class KeyboardSwitcher {
     final AnyKeyboard current = getCurrentKeyboard();
     current.setImeOptions(mContext.getResources(), mLastEditorInfo);
     if (mAlphabetMode) mKeyboardSwitchedListener.onAlphabetKeyboardSet(current);
+  }
+
+  public static boolean shouldSplitKeyboard(
+      Resources resources, int width, boolean splitInLandscape) {
+    return splitInLandscape && isWideKeyboard(resources, width)
+        && resources.getConfiguration().orientation
+            == android.content.res.Configuration.ORIENTATION_LANDSCAPE;
+  }
+
+  private static boolean isWideKeyboard(Resources resources, int width) {
+    return width >= resources.getDisplayMetrics().density * BaltboardKeyboardDimens.WIDE_WINDOW_DP;
   }
 
   private KeyboardDimens getKeyboardDimensForLayout() {

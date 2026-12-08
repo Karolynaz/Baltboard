@@ -258,6 +258,94 @@ public class AdvancedLtSettingsActivityTest {
     }
   }
 
+  @Test
+  public void aiProviderSpinnerUsesReadableWhiteText() {
+    try (ActivityController<AdvancedLtSettingsActivity> controller =
+        Robolectric.buildActivity(AdvancedLtSettingsActivity.class).setup()) {
+      final AdvancedLtSettingsActivity activity = controller.get();
+      activity.findViewById(R.id.advanced_lt_settings_ai).performClick();
+      android.widget.Spinner spinner = findFirstSpinner(activity.findViewById(R.id.advanced_lt_settings_detail));
+      Assert.assertNotNull(spinner);
+      View selectedView = spinner.getAdapter().getView(0, null, spinner);
+      Assert.assertTrue(selectedView instanceof android.widget.TextView);
+      Assert.assertEquals(android.graphics.Color.WHITE,
+          ((android.widget.TextView) selectedView).getCurrentTextColor());
+    }
+  }
+
+  @Test
+  @Config(qualifiers = "lt")
+  public void emojiSwitchUsesCorrectLithuanianLabel() {
+    try (ActivityController<AdvancedLtSettingsActivity> controller =
+        Robolectric.buildActivity(AdvancedLtSettingsActivity.class).setup()) {
+      final AdvancedLtSettingsActivity activity = controller.get();
+      activity.findViewById(R.id.advanced_lt_settings_emoji).performClick();
+      SwitchCompat toggle = findFirstSwitch(activity.findViewById(R.id.advanced_lt_settings_detail));
+      Assert.assertNotNull(toggle);
+      Assert.assertTrue(toggle.getText().toString().contains("grįžti"));
+    }
+  }
+
+  @Test
+  public void choiceSettingUpdatesSummaryWithoutReplacingDetailScrollView() {
+    try (ActivityController<AdvancedLtSettingsActivity> controller =
+        Robolectric.buildActivity(AdvancedLtSettingsActivity.class).setup()) {
+      final AdvancedLtSettingsActivity activity = controller.get();
+      activity.findViewById(R.id.advanced_lt_settings_correction).performClick();
+      View detailBefore = activity.findViewById(R.id.advanced_lt_settings_detail);
+      View choiceRow = findRowWithTitle(detailBefore, "Autocorrect strength");
+      Assert.assertNotNull(choiceRow);
+      choiceRow.performClick();
+      androidx.appcompat.app.AlertDialog dialog =
+          (androidx.appcompat.app.AlertDialog)
+              org.robolectric.shadows.ShadowDialog.getLatestDialog();
+      Assert.assertNotNull(dialog);
+      dialog.getListView().performItemClick(dialog.getListView().getChildAt(0), 0, 0);
+      Assert.assertSame(detailBefore, activity.findViewById(R.id.advanced_lt_settings_detail));
+      android.widget.TextView summary =
+          (android.widget.TextView) ((LinearLayout) ((LinearLayout) choiceRow).getChildAt(0)).getChildAt(1);
+      Assert.assertEquals("Off", summary.getText().toString());
+    }
+  }
+
+  private static android.widget.Spinner findFirstSpinner(View view) {
+    if (view instanceof android.widget.Spinner spinner) return spinner;
+    if (view instanceof android.view.ViewGroup group) {
+      for (int i = 0; i < group.getChildCount(); i++) {
+        android.widget.Spinner found = findFirstSpinner(group.getChildAt(i));
+        if (found != null) return found;
+      }
+    }
+    return null;
+  }
+
+  private static SwitchCompat findFirstSwitch(View view) {
+    if (view instanceof SwitchCompat toggle) return toggle;
+    if (view instanceof android.view.ViewGroup group) {
+      for (int i = 0; i < group.getChildCount(); i++) {
+        SwitchCompat found = findFirstSwitch(group.getChildAt(i));
+        if (found != null) return found;
+      }
+    }
+    return null;
+  }
+
+  private static View findRowWithTitle(View view, String title) {
+    if (view instanceof LinearLayout row && row.getChildCount() == 2
+        && row.getChildAt(0) instanceof LinearLayout labels
+        && labels.getChildAt(0) instanceof android.widget.TextView tv
+        && title.equals(tv.getText().toString())) {
+      return row;
+    }
+    if (view instanceof android.view.ViewGroup group) {
+      for (int i = 0; i < group.getChildCount(); i++) {
+        View found = findRowWithTitle(group.getChildAt(i), title);
+        if (found != null) return found;
+      }
+    }
+    return null;
+  }
+
   private static void measureSettings(View root, int width) {
     for (int pass = 0; pass < 2; pass++) {
       root.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),

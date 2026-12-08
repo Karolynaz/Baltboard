@@ -242,16 +242,18 @@ public class KeyboardViewContainerView extends ViewGroup implements ThemeableChi
       }
     }
     // setting up the extra-offset for the main-keyboard
-    final var mainKeyboard = ((View) mStandardKeyboardView);
-    mainKeyboard.getHitRect(mExtraPaddingToMainKeyboard);
-    mExtraPaddingToMainKeyboard.bottom = mainKeyboard.getTop();
-    mExtraPaddingToMainKeyboard.top = mainKeyboard.getTop() - mActionStripHeight / 4;
+    if (mStandardKeyboardView instanceof View mainKeyboard) {
+      mainKeyboard.getHitRect(mExtraPaddingToMainKeyboard);
+      mExtraPaddingToMainKeyboard.bottom = mainKeyboard.getTop();
+      mExtraPaddingToMainKeyboard.top = mainKeyboard.getTop() - mActionStripHeight / 4;
+    }
   }
 
   @Override
   protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
     // Returning to an existing keyboard can change child visibility without adding a view.
-    if (shouldDisplayActionsStrip() != (mCandidateView.getVisibility() == View.VISIBLE)) {
+    if (mCandidateView != null
+        && shouldDisplayActionsStrip() != (mCandidateView.getVisibility() == View.VISIBLE)) {
       setActionsStripVisibility(mShowActionStrip);
     }
     boolean otherActionVisible = false;
@@ -264,7 +266,10 @@ public class KeyboardViewContainerView extends ViewGroup implements ThemeableChi
       ((StripActionProvider)action.getTag(PROVIDER_TAG_ID)).onOtherActionVisibilityChanged(otherActionVisible);
     }
     int totalWidth = 0;
-    int totalHeight = mCandidateView.getVisibility() == View.VISIBLE ? mActionStripHeight : 0;
+    int totalHeight =
+        mCandidateView != null && mCandidateView.getVisibility() == View.VISIBLE
+            ? mActionStripHeight
+            : 0;
     final int count = getChildCount();
     for (int i = 0; i < count; i++) {
       final View child = getChildAt(i);

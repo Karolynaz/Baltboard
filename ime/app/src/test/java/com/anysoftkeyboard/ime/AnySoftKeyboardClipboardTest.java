@@ -1172,4 +1172,41 @@ public class AnySoftKeyboardClipboardTest extends AnySoftKeyboardBaseTest {
         mAnySoftKeyboardUnderTest.getClipboardStripActionProvider().isFullyVisible());
     Assert.assertTrue(mAnySoftKeyboardUnderTest.getClipboardStripActionProvider().isVisible());
   }
+
+  @Test
+  public void clipboardCapsNonFavoritesEvenWithFavoritesAtTailAndGuardsOutOfBounds() {
+    for (int i = 0; i < 25; i++) {
+      mClipboardManager.setPrimaryClip(ClipData.newPlainText("clip", "item-" + i));
+      Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
+    }
+    // Pin the oldest entry (index 24) as favorite, then add 2 more entries.
+    Assert.assertTrue(
+        org.robolectric.util.ReflectionHelpers.callInstanceMethod(
+            mAnySoftKeyboardUnderTest,
+            "toggleClipboardFavorite",
+            org.robolectric.util.ReflectionHelpers.ClassParameter.from(int.class, 24)));
+    mClipboardManager.setPrimaryClip(ClipData.newPlainText("clip", "extra-1"));
+    Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
+    mClipboardManager.setPrimaryClip(ClipData.newPlainText("clip", "extra-2"));
+    Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
+
+    List<?> entries =
+        org.robolectric.util.ReflectionHelpers.callInstanceMethod(
+            mAnySoftKeyboardUnderTest, "getClipboardHistoryEntries");
+    // 25 non-favorites + 1 favorite = 26 total, not unbounded growth.
+    Assert.assertEquals(26, entries.size());
+    Assert.assertTrue(entries.contains("item-0"));
+    Assert.assertFalse(
+        (boolean)
+            org.robolectric.util.ReflectionHelpers.callInstanceMethod(
+                mAnySoftKeyboardUnderTest,
+                "isClipboardFavorite",
+                org.robolectric.util.ReflectionHelpers.ClassParameter.from(int.class, -1)));
+    Assert.assertFalse(
+        (boolean)
+            org.robolectric.util.ReflectionHelpers.callInstanceMethod(
+                mAnySoftKeyboardUnderTest,
+                "toggleClipboardFavorite",
+                org.robolectric.util.ReflectionHelpers.ClassParameter.from(int.class, 999)));
+  }
 }

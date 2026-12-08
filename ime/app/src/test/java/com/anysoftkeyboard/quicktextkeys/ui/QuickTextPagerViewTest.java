@@ -233,4 +233,20 @@ public class QuickTextPagerViewTest {
                 mUnderTest.findViewById(R.id.quick_text_category_tabs))
             .getChildCount());
   }
+
+  @Test
+  public void reattachingListenerReplacesOldPageChangeListener() {
+    OnKeyboardActionListener listener = Mockito.mock(OnKeyboardActionListener.class);
+    mUnderTest.setOnKeyboardActionListener(listener);
+    final QuickTextKeyFactory factory =
+        AnyApplication.getQuickTextKeyFactory(getApplicationContext());
+    for (int i = 0; i < factory.getAllAddOns().size() - 2; i++) {
+      factory.setAddOnEnabled(factory.getAllAddOns().get(i).getId(), false);
+    }
+    mUnderTest.setOnKeyboardActionListener(listener);
+    ViewPagerWithDisable pager = mUnderTest.findViewById(R.id.quick_text_keyboards_pager);
+    int lastPage = pager.getAdapter().getCount() - 1;
+    pager.setCurrentItem(lastPage, false);
+    Assert.assertEquals(lastPage, pager.getCurrentItem());
+  }
 }

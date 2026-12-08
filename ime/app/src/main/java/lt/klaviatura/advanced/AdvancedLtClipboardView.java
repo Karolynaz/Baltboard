@@ -46,7 +46,7 @@ public final class AdvancedLtClipboardView extends FrameLayout implements MainCh
   private ImageView mFavoritesFilter;
   private RecyclerView mGrid;
   private ClipboardAdapter mAdapter;
-  private View mEmptyView;
+  private TextView mEmptyView;
   private View mNormalToolbar;
   private View mSelectionToolbar;
   private View mDeleteConfirmation;
@@ -232,7 +232,8 @@ public final class AdvancedLtClipboardView extends FrameLayout implements MainCh
       if (!mSelectedPositions.add(position)) {
         mSelectedPositions.remove(position);
       }
-      mAdapter.notifyItemChanged(mVisiblePositions.indexOf(position));
+      final int visibleIndex = mVisiblePositions.indexOf(position);
+      if (visibleIndex >= 0) mAdapter.notifyItemChanged(visibleIndex);
       updateSelectionToolbar();
     } else {
       listener().onPaste(mEntries.get(position));
@@ -291,6 +292,10 @@ public final class AdvancedLtClipboardView extends FrameLayout implements MainCh
     if (mNormalToolbar == null) return;
     mNormalToolbar.setVisibility(mSelectionMode ? View.GONE : View.VISIBLE);
     mSelectionToolbar.setVisibility(mSelectionMode ? View.VISIBLE : View.GONE);
+    mEmptyView.setText(
+        mFavoritesOnly && !mEntries.isEmpty()
+            ? R.string.advanced_lt_clipboard_favorites_empty
+            : R.string.advanced_lt_clipboard_empty);
     mEmptyView.setVisibility(mVisiblePositions.isEmpty() ? View.VISIBLE : View.GONE);
     mGrid.setVisibility(mVisiblePositions.isEmpty() ? View.GONE : View.VISIBLE);
     findViewById(R.id.advanced_lt_clipboard_start_delete)
@@ -365,13 +370,27 @@ public final class AdvancedLtClipboardView extends FrameLayout implements MainCh
       holder.itemView.setOnLongClickListener(ignored -> {
         final int row = holder.getBindingAdapterPosition();
         if (mSelectionMode || row == RecyclerView.NO_POSITION) return false;
-        final boolean favorite = listener().toggleFavorite(mVisiblePositions.get(row));
+        final int targetHistoryIndex = mVisiblePositions.get(row);
+        final boolean favorite = listener().toggleFavorite(targetHistoryIndex);
         holder.favorite.animate().cancel();
         holder.favorite.setVisibility(View.VISIBLE);
         holder.favorite.setAlpha(favorite ? 0f : 1f);
         if (favorite) holder.text.setPadding(0, 0, dp(24), 0);
         holder.favorite.animate().alpha(favorite ? 1f : 0f).setDuration(150).withEndAction(() -> {
-          if (!favorite) refreshVisibleEntries();
+          if (!favorite) {
+            if (mFavoritesOnly) {
+              refreshVisibleEntries();
+            } else {
+              final int currentRow = holder.getBindingAdapterPosition();
+              if (currentRow != RecyclerView.NO_POSITION
+                  && currentRow < mVisiblePositions.size()
+                  && mVisiblePositions.get(currentRow) == targetHistoryIndex) {
+                holder.favorite.setVisibility(View.GONE);
+                holder.favorite.setAlpha(1f);
+                holder.text.setPadding(mSelectionMode ? dp(32) : 0, 0, 0, 0);
+              }
+            }
+          }
         }).start();
         return true;
       });

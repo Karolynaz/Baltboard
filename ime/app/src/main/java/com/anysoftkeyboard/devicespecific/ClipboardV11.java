@@ -89,11 +89,13 @@ public class ClipboardV11 implements Clipboard {
 
   @Override
   public boolean isFavorite(int entryIndex) {
+    if (entryIndex < 0 || entryIndex >= mEntries.size()) return false;
     return mFavorites.contains(normalizedText(mEntries.get(entryIndex)));
   }
 
   @Override
   public boolean toggleFavorite(int entryIndex) {
+    if (entryIndex < 0 || entryIndex >= mEntries.size()) return false;
     final String text = normalizedText(mEntries.get(entryIndex));
     final boolean selected = mFavorites.add(text);
     if (!selected) mFavorites.remove(text);
@@ -132,7 +134,12 @@ public class ClipboardV11 implements Clipboard {
     // we will only notify the listener if the clip is new or cleared.
     final var addedListener = mClipboardEntryAddedListener;
     if (addedListener != null) {
-      var cp = mClipboardManager.hasPrimaryClip() ? mClipboardManager.getPrimaryClip() : null;
+      final ClipData cp;
+      try {
+        cp = mClipboardManager.hasPrimaryClip() ? mClipboardManager.getPrimaryClip() : null;
+      } catch (SecurityException ignored) {
+        return;
+      }
       if (cp != null && cp.getItemCount() > 0) {
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.N
             && cp.getDescription().getExtras() != null
@@ -151,8 +158,15 @@ public class ClipboardV11 implements Clipboard {
           }
           mEntries.add(0, storedText);
 
-          for (int index = mEntries.size() - 1; index >= MAX_ENTRIES_COUNT; index--) {
-            if (!isFavorite(index)) mEntries.remove(index);
+          int nonFavoriteCount = 0;
+          for (int index = 0; index < mEntries.size(); ) {
+            if (isFavorite(index)) {
+              index++;
+            } else if (++nonFavoriteCount > MAX_ENTRIES_COUNT) {
+              mEntries.remove(index);
+            } else {
+              index++;
+            }
           }
 
           persistHistory();

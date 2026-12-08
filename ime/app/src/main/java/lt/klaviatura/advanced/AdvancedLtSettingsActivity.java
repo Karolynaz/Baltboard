@@ -50,7 +50,6 @@ import com.menny.android.anysoftkeyboard.AnyApplication;
 import com.menny.android.anysoftkeyboard.BuildConfig;
 import com.menny.android.anysoftkeyboard.R;
 import java.util.List;
-import java.util.Locale;
 
 /** Branded, Samsung One UI-inspired settings for Balticboard. */
 public final class AdvancedLtSettingsActivity extends AppCompatActivity {
@@ -366,7 +365,7 @@ public final class AdvancedLtSettingsActivity extends AppCompatActivity {
         getString(R.string.settings_key_one_shot_quick_text_popup);
     final SwitchCompat returnAfterEmoji = new SwitchCompat(this);
     returnAfterEmoji.setText(
-        tr("Pasirinkus emoji grįžtu į klaviatūrą", "Return to keyboard after selecting an emoji"));
+        tr("Pasirinkus emoji grįžti į klaviatūrą", "Return to keyboard after selecting an emoji"));
     returnAfterEmoji.setTextColor(PRIMARY);
     returnAfterEmoji.setTextSize(17f);
     returnAfterEmoji.setPadding(dp(20), dp(8), dp(20), dp(8));
@@ -484,7 +483,7 @@ public final class AdvancedLtSettingsActivity extends AppCompatActivity {
             choiceSetting(
                 tr("Automatinio taisymo stiprumas", "Autocorrect strength"),
                 R.string.settings_key_auto_pick_suggestion_aggressiveness,
-                R.string.settings_default_auto_pick_suggestion_aggressiveness,
+                getString(R.string.settings_default_auto_pick_suggestion_aggressiveness),
                 new String[] {
                   tr("Išjungtas", "Off"),
                   tr("Silpnas", "Low"),
@@ -495,8 +494,7 @@ public final class AdvancedLtSettingsActivity extends AppCompatActivity {
                 new String[] {
                   "none", "minimal_aggressiveness", "medium_aggressiveness",
                   "high_aggressiveness", "extreme_aggressiveness"
-                },
-                this::showCorrection),
+                }),
             settingSwitch(
                 tr("Didžioji raidė sakinio pradžioje", "Auto-capitalization"),
                 tr("Naujas sakinys automatiškai pradedamas didžiąja raide", "Automatically capitalize the start of a sentence"),
@@ -688,27 +686,34 @@ public final class AdvancedLtSettingsActivity extends AppCompatActivity {
                 tr("Virš pagrindinės klaviatūros leidžiama papildoma eilutė", "Allow an extra row above the main keyboard"),
                 R.string.settings_key_extension_keyboard_enabled,
                 R.bool.settings_default_extension_keyboard_enabled),
-            settingSwitch(
-                tr("Visas ekranas horizontaliai", "Fullscreen in landscape"),
-                tr("Pasukus telefoną teksto laukas užima visą ekraną", "Use a fullscreen text field when the phone is rotated"),
-                R.string.settings_key_landscape_fullscreen,
-                R.bool.settings_default_landscape_fullscreen),
-            settingSwitch(
-                tr("Visas ekranas vertikaliai", "Fullscreen in portrait"),
-                tr("Laikant telefoną stačiai teksto laukas užima visą ekraną", "Use a fullscreen text field while holding the phone upright"),
-                R.string.settings_key_portrait_fullscreen,
-                R.bool.settings_default_portrait_fullscreen),
+            choiceSetting(
+                tr("Atskiras rašymo langas", "Floating text editor"),
+                R.string.settings_key_fullscreen_editor_mode,
+                FullscreenEditorMode.get(this).name(),
+                new String[] {
+                  tr("Išjungta", "Off"),
+                  tr("Tik kai klaviatūra perskelta", "Only with split keyboard"),
+                  tr("Visada", "Always"),
+                  tr("Tik horizontaliai", "Landscape only"),
+                  tr("Tik vertikaliai", "Portrait only")
+                },
+                new String[] {
+                  FullscreenEditorMode.NEVER.name(),
+                  FullscreenEditorMode.SPLIT.name(),
+                  FullscreenEditorMode.ALWAYS.name(),
+                  FullscreenEditorMode.LANDSCAPE.name(),
+                  FullscreenEditorMode.PORTRAIT.name()
+                }),
             choiceSetting(
                 tr("Viso ekrano redaktoriaus tema", "Fullscreen editor theme"),
                 R.string.settings_key_fullscreen_editor_theme,
-                R.string.settings_default_fullscreen_editor_theme,
+                getString(R.string.settings_default_fullscreen_editor_theme),
                 new String[] {
                   tr("Pagal klaviatūros temą", "Match keyboard theme"),
                   tr("Šviesi", "Light"),
                   tr("Tamsi", "Dark")
                 },
-                new String[] {"keyboard", "light", "dark"},
-                this::showAdvanced),
+                new String[] {"keyboard", "light", "dark"}),
             settingSwitch(
                 tr("Derinti navigacijos juostos spalvą", "Match navigation bar color"),
                 tr("Apatinė sistemos juosta priderinama prie klaviatūros", "Match the bottom system bar to the keyboard"),
@@ -765,10 +770,12 @@ public final class AdvancedLtSettingsActivity extends AppCompatActivity {
             selected
                 ? tr("Keisti klaviatūrą", "Change keyboard")
                 : tr("Pasirinkti klaviatūrą", "Select keyboard"),
-            ignored ->
-                ((android.view.inputmethod.InputMethodManager)
-                        getSystemService(Context.INPUT_METHOD_SERVICE))
-                    .showInputMethodPicker(),
+            ignored -> {
+              final var imm =
+                  (android.view.inputmethod.InputMethodManager)
+                      getSystemService(Context.INPUT_METHOD_SERVICE);
+              if (imm != null) imm.showInputMethodPicker();
+            },
             selected));
     addBottomSpace(content);
   }
@@ -781,8 +788,34 @@ public final class AdvancedLtSettingsActivity extends AppCompatActivity {
     final String provider = preferences.getString(PREF_PROVIDER, "gemini");
     content.addView(label(tr("AI tiekėjas", "AI provider")));
     android.widget.Spinner selector = new android.widget.Spinner(this);
+    selector.setBackground(rounded(FIELD, 14, 1, DIVIDER));
+    selector.setPadding(dp(12), 0, dp(12), 0);
+    selector.setPopupBackgroundDrawable(rounded(CARD, 14, 1, DIVIDER));
     android.widget.ArrayAdapter<String> adapter = new android.widget.ArrayAdapter<>(this,
-        android.R.layout.simple_spinner_item, new String[] {"Google Gemini", "OpenAI", "Anthropic Claude", "xAI Grok"});
+        android.R.layout.simple_spinner_item,
+        new String[] {"Google Gemini", "OpenAI", "Anthropic Claude", "xAI Grok"}) {
+      @Override
+      public View getView(int position, View convertView, ViewGroup parent) {
+        final View view = super.getView(position, convertView, parent);
+        if (view instanceof TextView textView) {
+          textView.setTextColor(PRIMARY);
+          textView.setTextSize(16f);
+        }
+        return view;
+      }
+
+      @Override
+      public View getDropDownView(int position, View convertView, ViewGroup parent) {
+        final View view = super.getDropDownView(position, convertView, parent);
+        if (view instanceof TextView textView) {
+          textView.setTextColor(PRIMARY);
+          textView.setTextSize(16f);
+          textView.setPadding(dp(16), dp(12), dp(16), dp(12));
+          textView.setMinHeight(dp(48));
+        }
+        return view;
+      }
+    };
     adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
     selector.setAdapter(adapter);
     selector.setSelection(Math.max(0, java.util.Arrays.asList(providers).indexOf(provider)));
@@ -896,12 +929,18 @@ public final class AdvancedLtSettingsActivity extends AppCompatActivity {
               hasSavedKey[0] = true;
               mApiKey.setText("");
             }
-            preferences.edit().putString(modelPreference(provider), mModel.getText().toString().trim())
+            String model = mModel.getText().toString().trim();
+            if ("gemini".equals(provider) && model.isEmpty()) {
+              model = DEFAULT_MODEL;
+              mModel.setText(DEFAULT_MODEL);
+            }
+            preferences.edit().putString(modelPreference(provider), model)
                 .putString(PREF_PROMPT, instruction.getText().toString().isBlank()
                     ? GeminiClient.DEFAULT_PROMPT : instruction.getText().toString())
                 .putString(PREF_TRANSLATE_PROMPT, translateInstruction.getText().toString().isBlank()
                     ? GeminiClient.DEFAULT_TRANSLATE_PROMPT : translateInstruction.getText().toString())
                 .apply();
+            updateApiKeyStatus.run();
             toast(tr("Nustatymai išsaugoti", "Settings saved"));
           } catch (Exception exception) {
             toast(tr("Nepavyko saugiai išsaugoti API rakto", "Could not securely save the API key"));
@@ -909,24 +948,27 @@ public final class AdvancedLtSettingsActivity extends AppCompatActivity {
         });
     form.addView(save, buttonParams());
 
+    final boolean[] testing = {false};
     apiKeyMenu.setOnClickListener(
         ignored -> {
           final PopupMenu menu = new PopupMenu(this, apiKeyMenu);
           final android.view.MenuItem testItem =
-              menu.getMenu().add(tr("Patikrinti ryšį", "Test connection"));
+              menu.getMenu().add(testing[0] ? tr("Tikrinama…", "Testing…") : tr("Patikrinti ryšį", "Test connection"));
+          testItem.setEnabled(!testing[0]);
           final android.view.MenuItem removeItem =
               menu.getMenu().add(tr("Pašalinti API raktą", "Remove API key"));
           removeItem.setIcon(android.R.drawable.ic_menu_delete);
           testItem.setOnMenuItemClickListener(
               item -> {
+                if (testing[0]) return true;
                 final String typedKey = mApiKey.getText().toString().trim();
                 final String key = typedKey.isEmpty() ? secretStore.get() : typedKey;
                 if (key == null || key.isEmpty()) {
                   toast(tr("Pirmiausia įveskite API raktą", "Enter an API key first"));
                   return true;
                 }
-                item.setEnabled(false);
-                item.setTitle(tr("Tikrinama…", "Testing…"));
+                testing[0] = true;
+                toast(tr("Tikrinama…", "Testing…"));
                 mGeminiClient.correct(
                     "Test sentence.",
                     "English",
@@ -935,12 +977,10 @@ public final class AdvancedLtSettingsActivity extends AppCompatActivity {
                     instruction.getText().toString(),
                     provider,
                     result -> {
+                      testing[0] = false;
                       if (isFinishing() || (Build.VERSION.SDK_INT >= 17 && isDestroyed())) return;
-                      item.setEnabled(true);
-                      item.setTitle(result.isSuccess() ? tr("Ryšys veikia", "Connection works")
-                          : tr("Patikrinti ryšį", "Test connection"));
                       if (result.isSuccess()) toast(tr("Ryšys veikia", "Connection works"));
-                      else new android.app.AlertDialog.Builder(this)
+                      else new AlertDialog.Builder(this)
                           .setTitle(tr("Ryšio klaida", "Connection error"))
                           .setMessage(result.error).setPositiveButton("OK", null).show();
                     });
@@ -951,6 +991,7 @@ public final class AdvancedLtSettingsActivity extends AppCompatActivity {
                 secretStore.remove();
                 hasSavedKey[0] = false;
                 mApiKey.setText("");
+                updateApiKeyStatus.run();
                 toast(tr("API raktas pašalintas", "API key removed"));
                 return true;
               });
@@ -1232,35 +1273,36 @@ public final class AdvancedLtSettingsActivity extends AppCompatActivity {
   private View choiceSetting(
       @NonNull String title,
       int keyResource,
-      int defaultResource,
+      @NonNull String defaultValue,
       @NonNull String[] labels,
-      @NonNull String[] values,
-      @NonNull Runnable refreshScreen) {
+      @NonNull String[] values) {
     final SharedPreferences preferences = keyboardPreferences();
     final String key = getString(keyResource);
-    final String current = preferences.getString(key, getString(defaultResource));
-    int selected = 0;
+    final String current = preferences.getString(key, defaultValue);
+    int initialSelected = 0;
     for (int index = 0; index < values.length; index++) {
-      if (values[index].equals(current)) selected = index;
+      if (values[index].equals(current)) initialSelected = index;
     }
-    final int checked = selected;
-    return row(
-        View.NO_ID,
-        title,
-        labels[selected],
+    final int[] selected = {initialSelected};
+    final View settingRow = row(View.NO_ID, title, labels[initialSelected], ignored -> {});
+    final TextView summaryView =
+        (TextView) ((LinearLayout) ((LinearLayout) settingRow).getChildAt(0)).getChildAt(1);
+    settingRow.setOnClickListener(
         ignored ->
             new AlertDialog.Builder(this)
                 .setTitle(title)
                 .setSingleChoiceItems(
                     labels,
-                    checked,
+                    selected[0],
                     (dialog, which) -> {
+                      selected[0] = which;
                       preferences.edit().putString(key, values[which]).apply();
+                      summaryView.setText(labels[which]);
                       dialog.dismiss();
-                      refreshScreen.run();
                     })
                 .setNegativeButton(tr("Atšaukti", "Cancel"), null)
                 .show());
+    return settingRow;
   }
 
   private View intSlider(
@@ -1535,8 +1577,12 @@ public final class AdvancedLtSettingsActivity extends AppCompatActivity {
         instruction.setLayoutParams(instructionParams);
         view.postDelayed(() -> {
           if (!view.hasFocus()) return;
-          ((android.view.inputmethod.InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE))
-              .showSoftInput(view, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT);
+          final var imm =
+              (android.view.inputmethod.InputMethodManager)
+                  getSystemService(Context.INPUT_METHOD_SERVICE);
+          if (imm != null) {
+            imm.showSoftInput(view, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT);
+          }
           view.requestRectangleOnScreen(
               new android.graphics.Rect(0, 0, view.getWidth(), view.getHeight()), false);
         }, 250);
@@ -1552,8 +1598,12 @@ public final class AdvancedLtSettingsActivity extends AppCompatActivity {
     });
     instruction.setOnClickListener(view -> {
       view.requestFocus();
-      ((android.view.inputmethod.InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE))
-          .showSoftInput(view, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT);
+      final var imm =
+          (android.view.inputmethod.InputMethodManager)
+              getSystemService(Context.INPUT_METHOD_SERVICE);
+      if (imm != null) {
+        imm.showSoftInput(view, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT);
+      }
     });
 
     return instruction;
@@ -1637,12 +1687,6 @@ public final class AdvancedLtSettingsActivity extends AppCompatActivity {
     return AdvancedLtTheme.isLightTheme(current) ? "Day" : "Night";
   }
 
-  @NonNull
-  private String normalizedModel() {
-    final String model = mModel == null ? "" : mModel.getText().toString().trim();
-    return model.isEmpty() ? DEFAULT_MODEL : model;
-  }
-
   private int dp(int value) {
     return Math.round(value * getResources().getDisplayMetrics().density);
   }
@@ -1652,13 +1696,7 @@ public final class AdvancedLtSettingsActivity extends AppCompatActivity {
   }
 
   private boolean isLithuanian() {
-    final Locale locale;
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-      locale = getResources().getConfiguration().getLocales().get(0);
-    } else {
-      locale = getResources().getConfiguration().locale;
-    }
-    return "lt".equalsIgnoreCase(locale.getLanguage());
+    return AdvancedLtTheme.isLithuanian(this);
   }
 
   @NonNull
