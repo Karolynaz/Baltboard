@@ -11,5 +11,16 @@
         defaultEnabled="true"
         physicalKeyboardMappingResId="@xml/lithuanian_qwerty_physical"
         defaultDictionaryLocale="lt" />
+    <Keyboard
+        nameResId="@string/lithuanian_qwerty"
+        iconResId="@drawable/ic_status_lithuanian"
+        layoutResId="@xml/lithuanian_qwerty_compact"
+        landscapeResId="@xml/lithuanian_qwerty_compact"
+        id="9f1c3a50-7b2e-4d88-a1c4-3e5f8b920411"
+        description="@string/lithuanian_qwerty_description"
+        index="3"
+        defaultEnabled="false"
+        physicalKeyboardMappingResId="@xml/lithuanian_qwerty_physical"
+        defaultDictionaryLocale="lt" />
 </Keyboards>
 

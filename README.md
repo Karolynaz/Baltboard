@@ -5,7 +5,7 @@
 <h1 align="center">Baltboard</h1>
 <p align="center">A modern Lithuanian &amp; English keyboard for Android.<br>Comfortable typing. Your words. Optional AI assistance.</p>
 <p align="center">
-  <a href="https://github.com/Karolynaz/Baltboard/releases/download/v2.0.58/Baltboard-v2.0.58.apk"><strong>Download APK</strong></a>
+  <a href="https://github.com/Karolynaz/Baltboard/releases/download/v2.0.60/Baltboard-v2.0.60.apk"><strong>Download APK</strong></a>
   &nbsp;·&nbsp;
   <a href="https://github.com/Karolynaz/Baltboard/releases">Release notes</a>
   &nbsp;·&nbsp;
@@ -14,7 +14,7 @@
 
 Baltboard brings Lithuanian characters, English QWERTY, clean Day/Night themes, clipboard history and emoji into one keyboard. It is a customized version of [AnySoftKeyboard](https://github.com/AnySoftKeyboard/AnySoftKeyboard), with optional AI rewriting and natural translation into English.
 
-> **Testing release:** Android 6.0+ · Package: `lt.klaviatura.advanced` · Current APK: **2.0.58**. This is a sideloaded test build, not a Google Play production release.
+> **Testing release:** Android 6.0+ · Package: `lt.klaviatura.advanced` · Current APK: **2.0.60**. This is a sideloaded test build, not a Google Play production release.
 
 ## See it in action
 
@@ -42,7 +42,7 @@ Real keyboard, emoji-category settings and main settings screenshots from the in
 
 ## Install on your phone
 
-1. Download [**Baltboard-v2.0.58.apk**](https://github.com/Karolynaz/Baltboard/releases/download/v2.0.58/Baltboard-v2.0.58.apk) on your Android phone.
+1. Download [**Baltboard-v2.0.60.apk**](https://github.com/Karolynaz/Baltboard/releases/download/v2.0.60/Baltboard-v2.0.60.apk) on your Android phone.
 2. Open it. If Android asks, allow installation from the browser or file manager you used. You can turn that permission off again afterward.
 3. Install and open **Baltboard**.
 4. Follow **Information → Enable keyboard** to enable it and select it as your current keyboard.
@@ -62,13 +62,13 @@ AI is optional: normal typing does not require an API key.
 4. Enable rewriting, translation, or both. Each adds its own toolbar button.
 5. Write your text, tap the desired action, then review the result before copying or replacing it.
 
-Correction and translation instructions can be edited separately. Translation currently targets **English**. AI model access, charges and limits are controlled by the provider; a chat-app subscription is not an API key.
+Correction and translation instructions can be edited separately. Translation defaults to **English** and supports 25 EU + Ukrainian languages selectable in settings and the panel header dropdown. AI model access, charges and limits are controlled by the provider; a chat-app subscription is not an API key.
 
 Read [Privacy & troubleshooting](docs/PRIVACY-AND-HELP.md) before enabling network-based AI features.
 
 ## Source code and development
 
-The source for this build is available in the [v2.0.58 tag](https://github.com/Karolynaz/Baltboard/tree/v2.0.58). Android code uses Gradle. Some upstream tools use Bazel.
+The source for this build is available in the [v2.0.60 tag](https://github.com/Karolynaz/Baltboard/tree/v2.0.60). Android code uses Gradle. Some upstream tools use Bazel.
 
 ```sh
 # With JDK 21 and the required Android SDK installed:
@@ -78,7 +78,7 @@ The source for this build is available in the [v2.0.58 tag](https://github.com/K
 
 The APK is generated at `ime/app/build/outputs/apk/personal/app-personal.apk`.
 
-For **2.0.58**, 213 selected Android unit tests passed (1 SDK-conditional test skipped).
+For **2.0.60**, 208 selected Android unit tests passed (6 SDK-conditional tests skipped).
 
 ## Report a problem
 

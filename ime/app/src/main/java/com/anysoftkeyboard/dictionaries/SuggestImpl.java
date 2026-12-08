@@ -69,6 +69,7 @@ public class SuggestImpl implements Suggest {
   private int mCommonalityMaxDistance = 1;
   private boolean mEnabledSuggestions;
   private boolean mSplitWords;
+  private boolean mLithuanianDiacriticsEnabled;
 
   @VisibleForTesting
   public SuggestImpl(@NonNull SuggestionsProvider provider) {
@@ -109,6 +110,11 @@ public class SuggestImpl implements Suggest {
     mCommonalityMaxLengthDiff = maxLengthDiff;
     mCommonalityMaxDistance = maxDistance;
     mSplitWords = splitWords;
+  }
+
+  @Override
+  public void setLithuanianDiacriticsEnabled(boolean enabled) {
+    mLithuanianDiacriticsEnabled = enabled;
   }
 
   @Override
@@ -251,7 +257,11 @@ public class SuggestImpl implements Suggest {
     if (mSplitWords)
       mSubWordDictionaryWordCallback.performSubWordsMatching(wordComposer, mSuggestionsProvider);
     // contacts, user and main dictionaries
-    mSuggestionsProvider.getSuggestions(wordComposer, mTypingDictionaryWordCallback);
+    final KeyCodesProvider lookupCodes =
+        mLithuanianDiacriticsEnabled
+            ? lt.klaviatura.advanced.LithuanianDiacritics.wrapForLookup(wordComposer)
+            : wordComposer;
+    mSuggestionsProvider.getSuggestions(lookupCodes, mTypingDictionaryWordCallback);
 
     // now, we'll look at the next-words-suggestions list, and add all the ones that begins
     // with the typed word. These suggestions are top priority, so they will be added
@@ -489,6 +499,10 @@ public class SuggestImpl implements Suggest {
       // Check if it's the same word
       if (compareCaseInsensitive(mLowerOriginalWord, word, wordOffset, wordLength)) {
         frequency = FIXED_TYPED_WORD_FREQUENCY;
+      } else if (mLithuanianDiacriticsEnabled
+          && lt.klaviatura.advanced.LithuanianDiacritics.matchesFoldedDiacriticWord(
+              mLowerOriginalWord, word, wordOffset, wordLength)) {
+        frequency += POSSIBLE_FIX_THRESHOLD_FREQUENCY + 200;
       } else if (haveSufficientCommonality(
           mCommonalityMaxLengthDiff,
           mCommonalityMaxDistance,

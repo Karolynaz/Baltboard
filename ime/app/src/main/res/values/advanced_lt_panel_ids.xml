@@ -9,4 +9,29 @@
     <item name="advanced_lt_glass" type="id" />
     <item type="id" name="advanced_lt_theme_auto" />
     <item type="id" name="advanced_lt_floating_backspace" />
+    <item type="id" name="advanced_lt_material_you" />
+    <item type="id" name="advanced_lt_test_input" />
+    <item type="id" name="advanced_lt_settings_toolbar" />
+    <item type="id" name="advanced_lt_toolbar_voice" />
+    <item type="id" name="advanced_lt_toolbar_redo" />
+    <item type="id" name="advanced_lt_toolbar_incognito" />
+    <item type="id" name="advanced_lt_toolbar_one_handed" />
+    <item type="id" name="advanced_lt_toolbar_text_edit" />
+    <item type="id" name="advanced_lt_clipboard_search" />
+    <item type="id" name="advanced_lt_clipboard_add_snippet" />
+    <item type="id" name="advanced_lt_ai_presets_enabled" />
+    <item type="id" name="advanced_lt_backup_export" />
+    <item type="id" name="advanced_lt_backup_restore" />
+    <item type="id" name="advanced_lt_settings_user_dictionary" />
+    <item type="id" name="advanced_lt_user_dictionary_add" />
+    <item type="id" name="advanced_lt_user_dictionary_search" />
+    <item type="id" name="advanced_lt_user_dictionary_list" />
+    <item type="id" name="advanced_lt_ai_provider_spinner" />
+    <item type="id" name="advanced_lt_ai_provider_arrow" />
+    <item type="id" name="advanced_lt_rewrite_mode_picker" />
+    <item type="id" name="advanced_lt_rewrite_title" />
+    <item type="id" name="advanced_lt_rewrite_dropdown_icon" />
+    <item type="id" name="advanced_lt_rewrite_body" />
+    <item type="id" name="advanced_lt_settings_translate_languages" />
+    <item type="id" name="advanced_lt_translate_languages_list" />
 </resources>

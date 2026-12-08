@@ -19,15 +19,30 @@ public final class AdvancedLtTheme {
   public static final String NIGHT = "8774f99e-fb4a-49fa-b8d0-4083f762250a";
   public static final String STEVE_LIGHT = "201a874a-3db8-4acf-904f-83055b0ab327";
   public static final String STEVE_DARK = "3e1e38c1-89c2-480b-a81f-e75aa373b0c5";
+  public static final String MATERIAL_YOU_LIGHT = "5d7f4f90-4a12-4c8d-9b30-2e6f1a8c0101";
+  public static final String MATERIAL_YOU_DARK = "5d7f4f90-4a12-4c8d-9b30-2e6f1a8c0202";
   public static final String MODE = "advanced_lt_theme_mode";
   public static final String IOS_STYLE = "advanced_lt_ios_style";
+  public static final String MATERIAL_YOU = "advanced_lt_material_you";
 
   public static boolean usesIosStyle(Context context, String themeId) {
     return com.anysoftkeyboard.prefs.DirectBootAwareSharedPreferences.create(context)
         .getBoolean(IOS_STYLE, STEVE_LIGHT.equals(themeId) || STEVE_DARK.equals(themeId));
   }
 
+  public static boolean usesMaterialYou(Context context, String themeId) {
+    return com.anysoftkeyboard.prefs.DirectBootAwareSharedPreferences.create(context)
+        .getBoolean(
+            MATERIAL_YOU,
+            MATERIAL_YOU_LIGHT.equals(themeId) || MATERIAL_YOU_DARK.equals(themeId));
+  }
+
   public static String themeId(boolean day, boolean iosStyle) {
+    return themeId(day, iosStyle, false);
+  }
+
+  public static String themeId(boolean day, boolean iosStyle, boolean materialYou) {
+    if (materialYou) return day ? MATERIAL_YOU_LIGHT : MATERIAL_YOU_DARK;
     if (iosStyle) return day ? STEVE_LIGHT : STEVE_DARK;
     return day ? DAY : NIGHT;
   }
@@ -48,22 +63,29 @@ public final class AdvancedLtTheme {
     return isLightTheme(AnyApplication.getKeyboardThemeFactory(context).getEnabledAddOn().getId());
   }
   public static boolean isLightTheme(String id) {
-    return DAY.equals(id) || STEVE_LIGHT.equals(id);
+    return DAY.equals(id) || STEVE_LIGHT.equals(id) || MATERIAL_YOU_LIGHT.equals(id);
   }
   public static int text(Context context) { return isDay(context) ? Color.rgb(51,51,51) : Color.WHITE; }
   public static int surface(Context context) {
     final String id = AnyApplication.getKeyboardThemeFactory(context).getEnabledAddOn().getId();
+    if (MATERIAL_YOU_LIGHT.equals(id)) return context.getColor(R.color.material_you_light_surface);
+    if (MATERIAL_YOU_DARK.equals(id)) return context.getColor(R.color.material_you_dark_surface);
     if (STEVE_LIGHT.equals(id)) return context.getColor(R.color.steve_light_surface);
     if (STEVE_DARK.equals(id)) return context.getColor(R.color.steve_dark_surface);
     return isLightTheme(id) ? Color.rgb(221, 221, 221) : Color.rgb(34, 34, 34);
   }
   public static int card(Context context) {
     final String id = AnyApplication.getKeyboardThemeFactory(context).getEnabledAddOn().getId();
+    if (MATERIAL_YOU_LIGHT.equals(id)) return context.getColor(R.color.material_you_light_key);
+    if (MATERIAL_YOU_DARK.equals(id)) return context.getColor(R.color.material_you_dark_key);
     if (STEVE_LIGHT.equals(id)) return context.getColor(R.color.steve_light_key);
     if (STEVE_DARK.equals(id)) return context.getColor(R.color.steve_dark_key);
     return isLightTheme(id) ? Color.rgb(250, 250, 250) : Color.rgb(42, 42, 42);
   }
   public static int accent(Context context) {
+    final String id = AnyApplication.getKeyboardThemeFactory(context).getEnabledAddOn().getId();
+    if (MATERIAL_YOU_LIGHT.equals(id)) return context.getColor(R.color.material_you_light_accent);
+    if (MATERIAL_YOU_DARK.equals(id)) return context.getColor(R.color.material_you_dark_accent);
     return context.getColor(isDay(context) ? R.color.advanced_lt_pressed_color : R.color.advanced_lt_pressed_light_color);
   }
   public static boolean usesGlass(Context context) {

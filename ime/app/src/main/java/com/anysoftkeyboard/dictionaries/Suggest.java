@@ -9,6 +9,8 @@ public interface Suggest {
   void setCorrectionMode(
       boolean enabledSuggestions, int maxLengthDiff, int maxDistance, boolean splitWords);
 
+  default void setLithuanianDiacriticsEnabled(boolean enabled) {}
+
   @VisibleForTesting
   boolean isSuggestionsEnabled();
 

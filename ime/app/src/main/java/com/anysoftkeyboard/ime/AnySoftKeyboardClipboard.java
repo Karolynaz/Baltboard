@@ -234,6 +234,23 @@ public abstract class AnySoftKeyboardClipboard extends AnySoftKeyboardSwipeListe
     return mClipboard.toggleFavorite(index);
   }
 
+  protected final boolean addClipboardPinnedEntry(@NonNull CharSequence text) {
+    final boolean added = mClipboard.addPinnedEntry(text);
+    if (added) onClipboardHistoryChanged();
+    return added;
+  }
+
+  protected final boolean updateClipboardEntry(int index, @NonNull CharSequence text) {
+    final boolean updated = mClipboard.updateEntry(index, text);
+    if (updated) onClipboardHistoryChanged();
+    return updated;
+  }
+
+  protected final void reloadClipboardHistory() {
+    mClipboard.reloadFromPersistence();
+    onClipboardHistoryChanged();
+  }
+
   protected final List<CharSequence> getClipboardHistoryEntries() {
     final int entriesCount = mClipboard.getClipboardEntriesCount();
     final List<CharSequence> entries = new ArrayList<>(entriesCount);

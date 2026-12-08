@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="MaterialYouLightTheme" parent="YocheesLightTheme">
+        <item name="android:background">@color/material_you_light_surface</item>
+        <item name="suggestionBackgroundImage">@color/material_you_light_surface</item>
+        <item name="keyBackground">@drawable/material_you_light_key</item>
+        <item name="suggestionNormalTextColor">#1D1B20</item>
+        <item name="suggestionOthersTextColor">#49454F</item>
+    </style>
+
+    <style name="MaterialYouDarkTheme" parent="YocheesDarkTheme">
+        <item name="android:background">@color/material_you_dark_surface</item>
+        <item name="suggestionBackgroundImage">@color/material_you_dark_surface</item>
+        <item name="keyBackground">@drawable/material_you_dark_key</item>
+        <item name="keyboardNameTextColor">#E6E0E9</item>
+        <item name="suggestionNormalTextColor">#E6E0E9</item>
+        <item name="suggestionOthersTextColor">#CAC4D0</item>
+    </style>
+</resources>

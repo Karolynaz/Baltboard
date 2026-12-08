@@ -471,16 +471,20 @@ public class SuggestionsProvider {
     for (String nextWordSuggestion :
         mContactsNextWordDictionary.getNextWords(
             currentWord, mMaxNextWordSuggestionsCount, mMinWordUsage)) {
-      suggestionsHolder.add(nextWordSuggestion);
-      maxSuggestions--;
-      if (maxSuggestions == 0) return;
+      if (!containsText(suggestionsHolder, nextWordSuggestion)) {
+        suggestionsHolder.add(nextWordSuggestion);
+        maxSuggestions--;
+        if (maxSuggestions == 0) return;
+      }
     }
 
     if (mAlsoSuggestNextPunctuations) {
       for (String evenMoreSuggestions : mInitialSuggestionsList) {
-        suggestionsHolder.add(evenMoreSuggestions);
-        maxSuggestions--;
-        if (maxSuggestions == 0) return;
+        if (!containsText(suggestionsHolder, evenMoreSuggestions)) {
+          suggestionsHolder.add(evenMoreSuggestions);
+          maxSuggestions--;
+          if (maxSuggestions == 0) return;
+        }
       }
     }
   }
@@ -497,11 +501,21 @@ public class SuggestionsProvider {
       for (String nextWordSuggestion :
           nextWordDictionary.getNextWords(
               currentWord, mMaxNextWordSuggestionsCount, mMinWordUsage)) {
-        suggestionsHolder.add(nextWordSuggestion);
-        maxSuggestions--;
-        if (maxSuggestions == 0) return;
+        if (!containsText(suggestionsHolder, nextWordSuggestion)) {
+          suggestionsHolder.add(nextWordSuggestion);
+          maxSuggestions--;
+          if (maxSuggestions == 0) return;
+        }
       }
     }
+  }
+
+  private static boolean containsText(
+      Collection<CharSequence> holder, @NonNull String candidate) {
+    for (CharSequence existing : holder) {
+      if (android.text.TextUtils.equals(existing, candidate)) return true;
+    }
+    return false;
   }
 
   public boolean tryToLearnNewWord(CharSequence newWord, int frequencyDelta) {

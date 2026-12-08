@@ -1412,6 +1412,17 @@ public abstract class AnySoftKeyboard extends AnySoftKeyboardColorizeNavBar {
     setInitialCondensedState(newOrientation);
   }
 
+  protected CondenseType getCondensedMode() {
+    return mKeyboardInCondensedMode;
+  }
+
+  protected void setCondensedMode(@NonNull CondenseType mode) {
+    mKeyboardInCondensedMode = mode;
+    if (getInputView() != null && getCurrentKeyboard() != null) {
+      setKeyboardForView(getCurrentKeyboard());
+    }
+  }
+
   private void setInitialCondensedState(int orientation) {
     final CondenseType previousCondenseType = mKeyboardInCondensedMode;
     mKeyboardInCondensedMode =
@@ -1427,8 +1438,11 @@ public abstract class AnySoftKeyboard extends AnySoftKeyboardColorizeNavBar {
 
   @Override
   public void onSharedPreferenceChange(String key) {
-    if (ExternalDictionaryFactory.isOverrideDictionaryPrefKey(key)) {
+    if (ExternalDictionaryFactory.isOverrideDictionaryPrefKey(key)
+        || getString(R.string.settings_key_baltboard_multilingual_lt_en).equals(key)) {
       setDictionariesForCurrentKeyboard();
+    } else if (getString(R.string.settings_key_baltboard_number_row_mode).equals(key)) {
+      getKeyboardSwitcher().flushKeyboardsCache();
     } else {
       super.onSharedPreferenceChange(key);
     }

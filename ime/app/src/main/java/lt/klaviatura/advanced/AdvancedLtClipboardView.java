@@ -36,6 +36,14 @@ public final class AdvancedLtClipboardView extends FrameLayout implements MainCh
 
     default boolean toggleFavorite(int index) { return false; }
 
+    default void onSearch() {}
+
+    default void onAddSnippet() {}
+
+    default void onEditEntry(int index, @NonNull CharSequence text) {}
+
+    default void onOpenUrl(@NonNull String url) {}
+
     void onDelete(@NonNull List<Integer> positions);
   }
 
@@ -145,6 +153,10 @@ public final class AdvancedLtClipboardView extends FrameLayout implements MainCh
 
     findViewById(R.id.advanced_lt_clipboard_close)
         .setOnClickListener(ignored -> listener().onClose());
+    findViewById(R.id.advanced_lt_clipboard_search)
+        .setOnClickListener(ignored -> listener().onSearch());
+    findViewById(R.id.advanced_lt_clipboard_add_snippet)
+        .setOnClickListener(ignored -> listener().onAddSnippet());
     findViewById(R.id.advanced_lt_clipboard_start_delete)
         .setOnClickListener(ignored -> enterSelectionMode());
     findViewById(R.id.advanced_lt_clipboard_cancel_selection)
@@ -349,12 +361,18 @@ public final class AdvancedLtClipboardView extends FrameLayout implements MainCh
     public void onBindViewHolder(@NonNull ClipboardViewHolder holder, int position) {
       final int historyIndex = mVisiblePositions.get(position);
       final boolean selected = mSelectedPositions.contains(historyIndex);
+      final CharSequence entryText = mEntries.get(historyIndex);
+      final ClipboardContentClassifier.Classification classification =
+          ClipboardContentClassifier.classify(entryText);
       holder.favorite.animate().cancel();
       holder.favorite.setAlpha(1f);
       holder.favorite.setVisibility(listener().isFavorite(historyIndex) ? View.VISIBLE : View.GONE);
       holder.favorite.setColorFilter(AdvancedLtTheme.text(getContext()));
-      holder.text.setText(mEntries.get(historyIndex));
+      holder.text.setMaxLines(
+          classification.type == ClipboardContentClassifier.Type.PLAIN ? 4 : 3);
+      holder.text.setText(entryText);
       holder.text.setPadding(mSelectionMode ? dp(32) : 0, 0, holder.favorite.getVisibility() == View.VISIBLE ? dp(24) : 0, 0);
+      bindBadge(holder.badge, classification);
       holder.selection.setVisibility(mSelectionMode ? View.VISIBLE : View.GONE);
       holder.selection.setText(selected ? "✓" : "");
       holder.selection.setBackground(selectionCircle(selected));
@@ -367,33 +385,107 @@ public final class AdvancedLtClipboardView extends FrameLayout implements MainCh
             final int row = holder.getBindingAdapterPosition();
             if (row != RecyclerView.NO_POSITION) onEntryClicked(mVisiblePositions.get(row));
           });
-      holder.itemView.setOnLongClickListener(ignored -> {
+      holder.itemView.setOnLongClickListener(anchor -> {
         final int row = holder.getBindingAdapterPosition();
         if (mSelectionMode || row == RecyclerView.NO_POSITION) return false;
         final int targetHistoryIndex = mVisiblePositions.get(row);
-        final boolean favorite = listener().toggleFavorite(targetHistoryIndex);
-        holder.favorite.animate().cancel();
-        holder.favorite.setVisibility(View.VISIBLE);
-        holder.favorite.setAlpha(favorite ? 0f : 1f);
-        if (favorite) holder.text.setPadding(0, 0, dp(24), 0);
-        holder.favorite.animate().alpha(favorite ? 1f : 0f).setDuration(150).withEndAction(() -> {
-          if (!favorite) {
-            if (mFavoritesOnly) {
-              refreshVisibleEntries();
-            } else {
-              final int currentRow = holder.getBindingAdapterPosition();
-              if (currentRow != RecyclerView.NO_POSITION
-                  && currentRow < mVisiblePositions.size()
-                  && mVisiblePositions.get(currentRow) == targetHistoryIndex) {
-                holder.favorite.setVisibility(View.GONE);
-                holder.favorite.setAlpha(1f);
-                holder.text.setPadding(mSelectionMode ? dp(32) : 0, 0, 0, 0);
-              }
-            }
-          }
-        }).start();
+        showCardActionsMenu(anchor, targetHistoryIndex, classification);
         return true;
       });
+    }
+
+    private void bindBadge(
+        @NonNull TextView badge,
+        @NonNull ClipboardContentClassifier.Classification classification) {
+      if (classification.type == ClipboardContentClassifier.Type.PLAIN
+          || classification.value == null) {
+        badge.setVisibility(View.GONE);
+        badge.setOnClickListener(null);
+        return;
+      }
+      final boolean lt = AdvancedLtTheme.isLithuanian(getContext());
+      final int accent = AdvancedLtTheme.accent(getContext());
+      final GradientDrawable bg = new GradientDrawable();
+      bg.setCornerRadius(dp(10));
+      bg.setColor((accent & 0x00ffffff) | 0x26000000);
+      badge.setBackground(bg);
+      badge.setTextColor(AdvancedLtTheme.text(getContext()));
+      badge.setVisibility(View.VISIBLE);
+      switch (classification.type) {
+        case OTP -> {
+          badge.setText("🔑 " + classification.value);
+          badge.setOnClickListener(ignored -> listener().onPaste(classification.value));
+        }
+        case URL -> {
+          badge.setText("🔗 URL");
+          badge.setOnClickListener(ignored -> listener().onOpenUrl(classification.value));
+        }
+        case EMAIL -> {
+          badge.setText(lt ? "✉ El. paštas" : "✉ Email");
+          badge.setOnClickListener(ignored -> listener().onPaste(classification.value));
+        }
+        default -> badge.setVisibility(View.GONE);
+      }
+    }
+
+    private void showCardActionsMenu(
+        @NonNull View anchor,
+        int targetHistoryIndex,
+        @NonNull ClipboardContentClassifier.Classification classification) {
+      final boolean lt = AdvancedLtTheme.isLithuanian(getContext());
+      final boolean isFav = listener().isFavorite(targetHistoryIndex);
+      final android.widget.PopupMenu menu = new android.widget.PopupMenu(anchor.getContext(), anchor);
+      final int ID_PIN = 1;
+      final int ID_EDIT = 2;
+      final int ID_SMART = 3;
+      final int ID_DELETE = 4;
+      menu.getMenu().add(0, ID_PIN, 0,
+          isFav ? (lt ? "Atsegti" : "Unpin") : (lt ? "Prisegti" : "Pin"));
+      menu.getMenu().add(0, ID_EDIT, 1, lt ? "Redaguoti šabloną" : "Edit snippet");
+      if (classification.value != null) {
+        switch (classification.type) {
+          case OTP -> menu.getMenu().add(0, ID_SMART, 2,
+              (lt ? "Įklijuoti kodą: " : "Paste code: ") + classification.value);
+          case URL -> menu.getMenu().add(0, ID_SMART, 2, lt ? "Atidaryti nuorodą" : "Open link");
+          case EMAIL -> menu.getMenu().add(0, ID_SMART, 2,
+              (lt ? "Įklijuoti el. paštą: " : "Paste email: ") + classification.value);
+          default -> {}
+        }
+      }
+      menu.getMenu().add(0, ID_DELETE, 3, getContext().getString(R.string.advanced_lt_clipboard_delete));
+      menu.setOnMenuItemClickListener(item -> {
+        switch (item.getItemId()) {
+          case ID_PIN -> {
+            listener().toggleFavorite(targetHistoryIndex);
+            refreshVisibleEntries();
+            return true;
+          }
+          case ID_EDIT -> {
+            if (targetHistoryIndex >= 0 && targetHistoryIndex < mEntries.size()) {
+              listener().onEditEntry(targetHistoryIndex, mEntries.get(targetHistoryIndex));
+            }
+            return true;
+          }
+          case ID_SMART -> {
+            if (classification.value != null) {
+              if (classification.type == ClipboardContentClassifier.Type.URL) {
+                listener().onOpenUrl(classification.value);
+              } else {
+                listener().onPaste(classification.value);
+              }
+            }
+            return true;
+          }
+          case ID_DELETE -> {
+            listener().onDelete(Collections.singletonList(targetHistoryIndex));
+            return true;
+          }
+          default -> {
+            return false;
+          }
+        }
+      });
+      menu.show();
     }
 
     @Override
@@ -406,12 +498,14 @@ public final class AdvancedLtClipboardView extends FrameLayout implements MainCh
     private final TextView text;
     private final TextView selection;
     private final ImageView favorite;
+    private final TextView badge;
 
     ClipboardViewHolder(@NonNull View itemView) {
       super(itemView);
       text = itemView.findViewById(R.id.advanced_lt_clipboard_item_text);
       favorite = itemView.findViewById(R.id.advanced_lt_clipboard_item_favorite);
       selection = itemView.findViewById(R.id.advanced_lt_clipboard_item_selection);
+      badge = itemView.findViewById(R.id.advanced_lt_clipboard_item_badge);
     }
   }
 

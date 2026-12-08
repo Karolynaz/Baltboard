@@ -42,4 +42,14 @@ public interface Clipboard {
   void deleteAllEntries();
 
   void setClipboardUpdatedListener(@Nullable ClipboardUpdatedListener listener);
+
+  default boolean addPinnedEntry(@NonNull CharSequence text) {
+    return false;
+  }
+
+  default boolean updateEntry(int entryIndex, @NonNull CharSequence newText) {
+    return false;
+  }
+
+  default void reloadFromPersistence() {}
 }

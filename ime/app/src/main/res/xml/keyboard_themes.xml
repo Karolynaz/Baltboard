@@ -32,6 +32,20 @@
         popupThemeRes="@style/YocheesDarkPopup"
         themeRes="@style/SteveDarkTheme" />
     <KeyboardTheme
+        id="5d7f4f90-4a12-4c8d-9b30-2e6f1a8c0101"
+        index="93"
+        nameResId="@string/material_you_light_theme"
+        iconsThemeRes="@style/YocheesLightKeyIconTheme"
+        popupThemeRes="@style/YocheesLightPopup"
+        themeRes="@style/MaterialYouLightTheme" />
+    <KeyboardTheme
+        id="5d7f4f90-4a12-4c8d-9b30-2e6f1a8c0202"
+        index="94"
+        nameResId="@string/material_you_dark_theme"
+        iconsThemeRes="@style/YocheesDarkKeyIconTheme"
+        popupThemeRes="@style/YocheesDarkPopup"
+        themeRes="@style/MaterialYouDarkTheme" />
+    <KeyboardTheme
         description="@string/aosp_dark_theme_description"
         iconsThemeRes="@style/AospDarkKeyIconTheme"
         id="def50bd0-2b3c-4112-bca8-318740a1878b"

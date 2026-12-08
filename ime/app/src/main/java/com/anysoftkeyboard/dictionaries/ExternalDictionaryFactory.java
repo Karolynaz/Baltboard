@@ -188,10 +188,21 @@ public class ExternalDictionaryFactory extends AddOnsFactory<DictionaryAddOnAndB
         mSharedPreferences.getString(getDictionaryOverrideKey(keyboard), null);
 
     if (TextUtils.isEmpty(dictionaryValue)) {
-      final DictionaryAddOnAndBuilder builderByLocale =
-          AnyApplication.getExternalDictionaryFactory(mContext)
-              .getDictionaryBuilderByLocale(keyboard.getDefaultDictionaryLocale());
+      final ExternalDictionaryFactory factory = AnyApplication.getExternalDictionaryFactory(mContext);
+      final String primaryLocale = keyboard.getDefaultDictionaryLocale();
+      final DictionaryAddOnAndBuilder builderByLocale = factory.getDictionaryBuilderByLocale(primaryLocale);
       if (builderByLocale != null) builders.add(builderByLocale);
+      final boolean multilingual =
+          mSharedPreferences.getBoolean(
+              mContext.getString(R.string.settings_key_baltboard_multilingual_lt_en), true);
+      if (multilingual && ("lt".equals(primaryLocale) || "en".equals(primaryLocale))) {
+        final String secondaryLocale = "lt".equals(primaryLocale) ? "en" : "lt";
+        final DictionaryAddOnAndBuilder secondaryBuilder =
+            factory.getDictionaryBuilderByLocale(secondaryLocale);
+        if (secondaryBuilder != null && !builders.contains(secondaryBuilder)) {
+          builders.add(secondaryBuilder);
+        }
+      }
     } else {
       String[] ids = dictionaryValue.split(":", -1);
       for (String id : ids) {

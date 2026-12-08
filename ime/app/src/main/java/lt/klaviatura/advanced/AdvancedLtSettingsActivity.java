@@ -8,8 +8,11 @@ import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.StateListDrawable;
+import android.net.Uri;
 import android.os.Bundle;
 import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
 import android.provider.Settings;
 import android.text.InputType;
 import android.text.TextUtils;
@@ -23,14 +26,18 @@ import android.widget.Button;
 import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.PopupMenu;
 import android.widget.RadioButton;
 import android.widget.RadioGroup;
 import android.widget.ScrollView;
 import android.widget.SeekBar;
+import android.widget.Spinner;
 import android.widget.TextView;
 import android.widget.Toast;
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.appcompat.app.AlertDialog;
@@ -41,7 +48,9 @@ import androidx.core.view.WindowCompat;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.core.graphics.Insets;
+import com.anysoftkeyboard.keyboards.KeyboardFactory;
 import com.anysoftkeyboard.prefs.DirectBootAwareSharedPreferences;
+import com.anysoftkeyboard.prefs.GlobalPrefsBackup;
 import com.anysoftkeyboard.quicktextkeys.QuickTextKey;
 import com.anysoftkeyboard.quicktextkeys.QuickTextKeyFactory;
 import com.anysoftkeyboard.theme.KeyboardThemeFactory;
@@ -49,7 +58,14 @@ import com.anysoftkeyboard.ui.settings.setup.SetupSupport;
 import com.menny.android.anysoftkeyboard.AnyApplication;
 import com.menny.android.anysoftkeyboard.BuildConfig;
 import com.menny.android.anysoftkeyboard.R;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 /** Branded, Samsung One UI-inspired settings for Balticboard. */
 public final class AdvancedLtSettingsActivity extends AppCompatActivity {
@@ -96,10 +112,21 @@ public final class AdvancedLtSettingsActivity extends AppCompatActivity {
   private static final int SCREEN_EFFECTS = 9;
   private static final int SCREEN_ADVANCED = 10;
   private static final int SCREEN_SETUP = 11;
+  private static final int SCREEN_TOOLBAR = 12;
+  public static final int SCREEN_SNIPPETS = 13;
+  private static final int SCREEN_USER_DICTIONARY = 14;
+  private static final int SCREEN_TRANSLATE_LANGUAGES = 15;
+  public static final String EXTRA_SCREEN = "extra_screen";
+  public static final String EXTRA_EDIT_CLIP_INDEX = "extra_edit_clip_index";
+  public static final String EXTRA_EDIT_CLIP_TEXT = "extra_edit_clip_text";
+  private static final String LT_LAYOUT_4ROWS_ID = "aace6147-5687-4ac4-26a6-011d507d90ff";
+  private static final String LT_LAYOUT_COMPACT_ID = "9f1c3a50-7b2e-4d88-a1c4-3e5f8b920411";
   private static final String STATE_SCREEN = "settings_screen";
   private static final int TWO_PANE_WIDTH_DP = 600;
 
   private final GeminiClient mGeminiClient = new GeminiClient();
+  private final ExecutorService mBackupExecutor = Executors.newSingleThreadExecutor();
+  private final Handler mMainHandler = new Handler(Looper.getMainLooper());
   private final SparseArray<View> mNavigationRows = new SparseArray<>();
   private int mCurrentScreen = SCREEN_MAIN;
   private FrameLayout mSettingsRoot;
@@ -110,6 +137,10 @@ public final class AdvancedLtSettingsActivity extends AppCompatActivity {
   @Nullable private TextView mThemeSummary;
   @Nullable private EditText mApiKey;
   @Nullable private EditText mModel;
+  private ActivityResultLauncher<String> mExportLauncher;
+  private ActivityResultLauncher<String[]> mImportLauncher;
+  @Nullable private List<GlobalPrefsBackup.ProviderDetails> mPendingBackupProviders;
+  @Nullable private Boolean[] mPendingBackupChecked;
 
   @Override
   protected void onCreate(Bundle savedInstanceState) {
@@ -125,7 +156,7 @@ public final class AdvancedLtSettingsActivity extends AppCompatActivity {
           @Override
           public void handleOnBackPressed() {
             if (mCurrentScreen != SCREEN_MAIN) {
-              showMain();
+              navigateBack();
             } else {
               setEnabled(false);
               getOnBackPressedDispatcher().onBackPressed();
@@ -133,9 +164,23 @@ public final class AdvancedLtSettingsActivity extends AppCompatActivity {
           }
         });
     createSettingsLayout();
+    mExportLauncher =
+        registerForActivityResult(
+            new ActivityResultContracts.CreateDocument("text/xml"), this::onExportUriSelected);
+    mImportLauncher =
+        registerForActivityResult(
+            new ActivityResultContracts.OpenDocument(), this::onImportUriSelected);
     showMain();
     if (savedInstanceState != null) {
       openScreen(savedInstanceState.getInt(STATE_SCREEN, SCREEN_MAIN));
+    } else if (getIntent() != null && getIntent().hasExtra(EXTRA_SCREEN)) {
+      final int requested = getIntent().getIntExtra(EXTRA_SCREEN, SCREEN_MAIN);
+      openScreen(requested);
+      if (requested == SCREEN_SNIPPETS && getIntent().hasExtra(EXTRA_EDIT_CLIP_INDEX)) {
+        final int idx = getIntent().getIntExtra(EXTRA_EDIT_CLIP_INDEX, -1);
+        final String text = getIntent().getStringExtra(EXTRA_EDIT_CLIP_TEXT);
+        showSnippetDialog(idx, text == null ? "" : text);
+      }
     }
   }
 
@@ -257,6 +302,20 @@ public final class AdvancedLtSettingsActivity extends AppCompatActivity {
       case SCREEN_EFFECTS -> showEffects();
       case SCREEN_ADVANCED -> showAdvanced();
       case SCREEN_SETUP -> showSetup();
+      case SCREEN_TOOLBAR -> showToolbar();
+      case SCREEN_SNIPPETS -> showSnippets();
+      case SCREEN_USER_DICTIONARY -> showUserDictionary();
+      case SCREEN_TRANSLATE_LANGUAGES -> showTranslateLanguages();
+    }
+  }
+
+  private void navigateBack() {
+    switch (mCurrentScreen) {
+      case SCREEN_USER_DICTIONARY -> showCorrection();
+      case SCREEN_TOOLBAR -> showAppearance();
+      case SCREEN_SNIPPETS -> showTyping();
+      case SCREEN_TRANSLATE_LANGUAGES -> showAi();
+      default -> showMain();
     }
   }
 
@@ -280,8 +339,9 @@ public final class AdvancedLtSettingsActivity extends AppCompatActivity {
     final var themePreferences = com.anysoftkeyboard.prefs.DirectBootAwareSharedPreferences.create(this);
     final String activeId = factory.getEnabledAddOn().getId();
     final boolean iosStyle = AdvancedLtTheme.usesIosStyle(this, activeId);
+    final boolean materialYou = AdvancedLtTheme.usesMaterialYou(this, activeId);
     final String currentId = "auto".equals(themePreferences.getString(AdvancedLtTheme.MODE, "manual"))
-        ? "auto" : AdvancedLtTheme.themeId(AdvancedLtTheme.isLightTheme(activeId), false);
+        ? "auto" : AdvancedLtTheme.themeId(AdvancedLtTheme.isLightTheme(activeId), false, false);
     final RadioGroup choices = new RadioGroup(this);
     choices.setOrientation(LinearLayout.VERTICAL);
     choices.setBackground(rounded(CARD, 28, 0, Color.TRANSPARENT));
@@ -290,38 +350,83 @@ public final class AdvancedLtSettingsActivity extends AppCompatActivity {
     choices.addView(themeChoice(R.id.advanced_lt_theme_white, "Day", THEME_WHITE, currentId));
     choices.addView(themeChoice(R.id.advanced_lt_theme_gray, "Night", THEME_GRAY, currentId));
 
+    final SwitchCompat[] toggles = new SwitchCompat[2];
+    final boolean[] syncingToggles = {false};
     final View style = switchRow(tr("iOS klaviatūros stilius", "iOS keyboard style"),
         tr("Pritaiko šviesų arba tamsų „iOS“ klaviatūros stilių.",
             "Apply the light or dark iOS keyboard style."),
         iosStyle, R.id.advanced_lt_ios_style,
-        (ignored, checked) -> applyThemeChoice(factory, choices.getCheckedRadioButtonId(), checked));
+        (ignored, checked) -> {
+          if (syncingToggles[0]) return;
+          if (checked && toggles[1] != null && toggles[1].isChecked()) {
+            syncingToggles[0] = true;
+            toggles[1].setChecked(false);
+            syncingToggles[0] = false;
+          }
+          applyThemeChoice(
+              factory,
+              choices.getCheckedRadioButtonId(),
+              checked,
+              toggles[1] != null && toggles[1].isChecked());
+        });
     final SwitchCompat styleToggle = style.findViewById(R.id.advanced_lt_ios_style);
+    toggles[0] = styleToggle;
+
+    final View materialRow = switchRow(
+        tr("Material You (dinaminės spalvos)", "Material You (Dynamic Color)"),
+        tr("Klaviatūros spalvos priderinamos prie telefono fono paletės (Android 12+)",
+            "Adapt keyboard colors to your system wallpaper palette (Android 12+)"),
+        materialYou,
+        R.id.advanced_lt_material_you,
+        (ignored, checked) -> {
+          if (syncingToggles[0]) return;
+          if (checked && styleToggle.isChecked()) {
+            syncingToggles[0] = true;
+            styleToggle.setChecked(false);
+            syncingToggles[0] = false;
+          }
+          applyThemeChoice(
+              factory,
+              choices.getCheckedRadioButtonId(),
+              styleToggle.isChecked(),
+              checked);
+        });
+    final SwitchCompat materialToggle = materialRow.findViewById(R.id.advanced_lt_material_you);
+    toggles[1] = materialToggle;
+
     choices.setOnCheckedChangeListener((group, checkedId) -> {
-      if (checkedId != View.NO_ID) applyThemeChoice(factory, checkedId, styleToggle.isChecked());
+      if (checkedId != View.NO_ID) {
+        applyThemeChoice(factory, checkedId, styleToggle.isChecked(), materialToggle.isChecked());
+      }
     });
     content.addView(choices, sectionParams());
     final SharedPreferences preferences = keyboardPreferences();
     final String glassKey = getString(R.string.settings_key_baltboard_glass);
-    content.addView(card(style, switchRow(
+    content.addView(card(style, materialRow, switchRow(
         tr("Permatomas stiklo fonas", "Translucent glass background"),
         tr("Pusiau permatomas klaviatūros fonas", "Use a translucent keyboard background"),
         preferences.getBoolean(glassKey, false),
         R.id.advanced_lt_glass,
         (ignored, checked) -> preferences.edit().putBoolean(glassKey, checked).apply())));
+    addTestInputCard(content);
     addBottomSpace(content);
   }
 
-  private void applyThemeChoice(KeyboardThemeFactory factory, int checkedId, boolean iosStyle) {
+  private void applyThemeChoice(
+      KeyboardThemeFactory factory, int checkedId, boolean iosStyle, boolean materialYou) {
     final boolean automatic = checkedId == R.id.advanced_lt_theme_auto;
     com.anysoftkeyboard.prefs.DirectBootAwareSharedPreferences.create(this).edit()
         .putString(AdvancedLtTheme.MODE, automatic ? "auto" : "manual")
         .putBoolean(AdvancedLtTheme.IOS_STYLE, iosStyle)
+        .putBoolean(AdvancedLtTheme.MATERIAL_YOU, materialYou)
         .apply();
     if (automatic) {
       factory.applyAutomaticTheme(getResources().getConfiguration());
     } else {
       factory.setAddOnEnabled(
-          AdvancedLtTheme.themeId(checkedId == R.id.advanced_lt_theme_white, iosStyle), true);
+          AdvancedLtTheme.themeId(
+              checkedId == R.id.advanced_lt_theme_white, iosStyle, materialYou),
+          true);
     }
     if (mThemeSummary != null) mThemeSummary.setText(currentThemeName());
   }
@@ -455,6 +560,28 @@ public final class AdvancedLtSettingsActivity extends AppCompatActivity {
                 70,
                 130,
                 "%")));
+
+    addSectionLabel(content, tr("Patogumas ir įrankiai", "Comfort & tools"));
+    content.addView(
+        card(
+            choiceSetting(
+                tr("Vienos rankos režimas", "One-handed mode"),
+                R.string.settings_key_default_split_state_portrait,
+                getString(R.string.settings_default_default_split_state),
+                new String[] {
+                  tr("Išjungta", "Off"),
+                  tr("Kairėje", "Left-handed"),
+                  tr("Dešinėje", "Right-handed")
+                },
+                new String[] {"none", "compact_left", "compact_right"}),
+            row(
+                R.id.advanced_lt_settings_toolbar,
+                tr("Įrankių juosta", "Toolbar"),
+                tr("Mygtukų rodymas ir eiliškumas (balso įvestis, Redo ir kt.)",
+                    "Button visibility and order (voice input, Redo, etc.)"),
+                ignored -> openScreen(SCREEN_TOOLBAR))));
+
+    addTestInputCard(content);
     addBottomSpace(content);
   }
 
@@ -496,10 +623,21 @@ public final class AdvancedLtSettingsActivity extends AppCompatActivity {
                   "high_aggressiveness", "extreme_aggressiveness"
                 }),
             settingSwitch(
+                tr("Lietuvinimas", "Lithuanian diacritics"),
+                tr("Rašant paprastomis raidėmis (pvz., „aciu“) siūlomi taisyklingi žodžiai („ačiū“)",
+                    "Suggest proper Lithuanian letters when typing plain ASCII letters (e.g. aciu → ačiū)"),
+                R.string.settings_key_baltboard_lt_diacritics_restore,
+                R.bool.settings_default_true),
+            settingSwitch(
                 tr("Didžioji raidė sakinio pradžioje", "Auto-capitalization"),
                 tr("Naujas sakinys automatiškai pradedamas didžiąja raide", "Automatically capitalize the start of a sentence"),
                 R.string.settings_key_auto_capitalization,
-                R.bool.settings_default_auto_capitalization)));
+                R.bool.settings_default_auto_capitalization),
+            settingSwitch(
+                tr("Taisyti sulipusius žodžius", "Split joined words"),
+                tr("Bandoma atskirti netyčia be tarpo parašytus žodžius", "Try to split words accidentally typed without a space"),
+                R.string.settings_key_try_splitting_words_for_correction,
+                R.bool.settings_default_try_splitting_words_for_correction)));
 
     addSectionLabel(content, tr("Žodynas", "Dictionary"));
     content.addView(
@@ -510,15 +648,15 @@ public final class AdvancedLtSettingsActivity extends AppCompatActivity {
                 R.string.settings_key_use_user_dictionary,
                 R.bool.settings_default_user_dictionary),
             settingSwitch(
-                tr("Taisyti sulipusius žodžius", "Split joined words"),
-                tr("Bandoma atskirti netyčia be tarpo parašytus žodžius", "Try to split words accidentally typed without a space"),
-                R.string.settings_key_try_splitting_words_for_correction,
-                R.bool.settings_default_try_splitting_words_for_correction),
-            settingSwitch(
                 tr("Atnaujinti pasiūlymus perkėlus žymeklį", "Refresh suggestions after moving the cursor"),
                 tr("Pasiūlymai perskaičiuojami redaguojant žodį", "Recalculate suggestions while editing a word"),
                 R.string.settings_key_allow_suggestions_restart,
-                R.bool.settings_default_allow_suggestions_restart)));
+                R.bool.settings_default_allow_suggestions_restart),
+            row(
+                R.id.advanced_lt_settings_user_dictionary,
+                tr("Peržiūrėti žodyną", "View dictionary"),
+                tr("Išsaugoti asmeninio žodyno žodžiai", "Saved personal dictionary words"),
+                ignored -> openScreen(SCREEN_USER_DICTIONARY))));
     addBottomSpace(content);
   }
 
@@ -554,6 +692,12 @@ public final class AdvancedLtSettingsActivity extends AppCompatActivity {
     content.addView(
         card(
             settingSwitch(
+                tr("Dvikalbis rašymas (LT + EN)", "Multilingual typing (LT + EN)"),
+                tr("Vienu metu siūlomi ir taisomi lietuviški bei angliški žodžiai neperjungiant kalbos",
+                    "Predict and correct both Lithuanian and English words without switching layout"),
+                R.string.settings_key_baltboard_multilingual_lt_en,
+                R.bool.settings_default_true),
+            settingSwitch(
                 tr("Kalbos pasirinkimas ilgu paspaudimu", "Language picker on long press"),
                 tr("Ilgai paspaudus kalbos klavišą rodomas pasirinkimas", "Show language choices after a long press"),
                 R.string.settings_key_lang_key_shows_popup,
@@ -568,7 +712,52 @@ public final class AdvancedLtSettingsActivity extends AppCompatActivity {
                 tr("Simbolių mygtukas perjungia visus galimus puslapius", "The symbols key cycles through all available pages"),
                 R.string.settings_key_cycle_all_symbols,
                 R.bool.settings_default_cycle_all_symbols)));
+
+    addSectionLabel(content, tr("Išdėstymas", "Layout"));
+    content.addView(
+        card(
+            choiceSetting(
+                tr("Skaičių eilutė", "Number row"),
+                R.string.settings_key_baltboard_number_row_mode,
+                getString(R.string.settings_default_baltboard_number_row_mode),
+                new String[] {
+                  tr("Numatytoji (EN – su skaičiais, LT – be)", "Default (EN with numbers, LT without)"),
+                  tr("Visada rodyti (LT ir EN)", "Always show (LT and EN)"),
+                  tr("Nerodyti", "Hide")
+                },
+                new String[] {"default", "always", "never"}),
+            choiceSetting(
+                tr("Lietuvių kalbos išdėstymas", "Lithuanian layout"),
+                R.string.settings_key_baltboard_lt_layout_variant,
+                getString(R.string.settings_default_baltboard_lt_layout_variant),
+                new String[] {
+                  tr("4 eilės su ą č ę ė į š ų ū ž (numatytoji)", "4 rows with ą č ę ė į š ų ū ž (default)"),
+                  tr("Kompaktiška QWERTY (lietuviškos raidės ilgu paspaudimu)", "Compact QWERTY (LT letters on long press)")
+                },
+                new String[] {"4rows", "compact_3rows"},
+                this::applyLithuanianLayoutVariant)));
+
+    addSectionLabel(content, tr("Iškarpinė", "Clipboard"));
+    content.addView(
+        card(
+            row(
+                View.NO_ID,
+                tr("Prisegti tekstų šablonai", "Pinned text snippets"),
+                tr("Kurti, redaguoti ir tvarkyti dažnai įklijuojamus tekstus",
+                    "Create, edit, and manage reusable pinned snippets"),
+                ignored -> openScreen(SCREEN_SNIPPETS))));
     addBottomSpace(content);
+  }
+
+  private void applyLithuanianLayoutVariant(@NonNull String variant) {
+    final KeyboardFactory factory = AnyApplication.getKeyboardFactory(this);
+    if ("compact_3rows".equals(variant)) {
+      factory.setAddOnEnabled(LT_LAYOUT_COMPACT_ID, true);
+      factory.setAddOnEnabled(LT_LAYOUT_4ROWS_ID, false);
+    } else {
+      factory.setAddOnEnabled(LT_LAYOUT_4ROWS_ID, true);
+      factory.setAddOnEnabled(LT_LAYOUT_COMPACT_ID, false);
+    }
   }
 
   private void showGestures() {
@@ -592,7 +781,14 @@ public final class AdvancedLtSettingsActivity extends AppCompatActivity {
                 tr("Tikslesnė piršto trajektorija", "Improve touch trajectory"),
                 tr("Koreguojami nedideli braukimo netikslumai", "Correct small inaccuracies while swiping"),
                 R.string.settings_key_touch_trajectory_correction,
-                R.bool.settings_default_touch_trajectory_correction)));
+                R.bool.settings_default_touch_trajectory_correction),
+            settingSwitch(
+                tr("Trinti žodžius braukiant nuo Backspace",
+                    "Swipe from Backspace to delete words"),
+                tr("Braukiant į kairę nuo trynimo klavišo trinami ištisi žodžiai (veikia kartu su rašymu braukiant)",
+                    "Slide left from Backspace to delete whole words (works alongside swipe typing)"),
+                R.string.settings_key_baltboard_backspace_swipe_delete,
+                R.bool.settings_default_true)));
 
     addSectionLabel(content, tr("Jautrumas", "Sensitivity"));
     content.addView(
@@ -733,6 +929,27 @@ public final class AdvancedLtSettingsActivity extends AppCompatActivity {
                 tr("Leisti pranešti, jei klaviatūra netikėtai sustoja", "Notify you if the keyboard stops unexpectedly"),
                 R.string.settings_key_show_chewbacca,
                 R.bool.settings_default_show_chewbacca)));
+
+    addSectionLabel(content, tr("Atsarginė kopija ir atkūrimas", "Backup & restore"));
+    content.addView(
+        card(
+            row(
+                R.id.advanced_lt_backup_export,
+                tr("Eksportuoti nustatymus", "Export backup"),
+                tr("Išsaugoti nustatymus, žodyną, AI instrukcijas ir prisegtus šablonus",
+                    "Save settings, user dictionary, AI instructions and pinned snippets"),
+                ignored -> startBackupRestoreDialog(true)),
+            row(
+                R.id.advanced_lt_backup_restore,
+                tr("Atkurti iš failo", "Restore from file"),
+                tr("Įkelti anksčiau išsaugotą atsarginę kopiją",
+                    "Load a previously saved backup file"),
+                ignored -> startBackupRestoreDialog(false))));
+    addIntro(
+        content,
+        tr(
+            "API raktai dėl saugumo į atsarginę kopiją neįtraukiami.",
+            "For security, API keys are not included in backups."));
     addBottomSpace(content);
   }
 
@@ -786,40 +1003,20 @@ public final class AdvancedLtSettingsActivity extends AppCompatActivity {
     final SharedPreferences preferences = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
     final String[] providers = {"gemini", "openai", "claude", "grok"};
     final String provider = preferences.getString(PREF_PROVIDER, "gemini");
+    final String[] providerLabels = {"Google Gemini", "OpenAI", "Anthropic Claude", "xAI Grok"};
+    final int selectedIndex = Math.max(0, java.util.Arrays.asList(providers).indexOf(provider));
     content.addView(label(tr("AI tiekėjas", "AI provider")));
-    android.widget.Spinner selector = new android.widget.Spinner(this);
-    selector.setBackground(rounded(FIELD, 14, 1, DIVIDER));
-    selector.setPadding(dp(12), 0, dp(12), 0);
-    selector.setPopupBackgroundDrawable(rounded(CARD, 14, 1, DIVIDER));
-    android.widget.ArrayAdapter<String> adapter = new android.widget.ArrayAdapter<>(this,
-        android.R.layout.simple_spinner_item,
-        new String[] {"Google Gemini", "OpenAI", "Anthropic Claude", "xAI Grok"}) {
-      @Override
-      public View getView(int position, View convertView, ViewGroup parent) {
-        final View view = super.getView(position, convertView, parent);
-        if (view instanceof TextView textView) {
-          textView.setTextColor(PRIMARY);
-          textView.setTextSize(16f);
-        }
-        return view;
-      }
-
-      @Override
-      public View getDropDownView(int position, View convertView, ViewGroup parent) {
-        final View view = super.getDropDownView(position, convertView, parent);
-        if (view instanceof TextView textView) {
-          textView.setTextColor(PRIMARY);
-          textView.setTextSize(16f);
-          textView.setPadding(dp(16), dp(12), dp(16), dp(12));
-          textView.setMinHeight(dp(48));
-        }
-        return view;
-      }
-    };
-    adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+    final Spinner selector = new Spinner(this, Spinner.MODE_DROPDOWN);
+    selector.setId(R.id.advanced_lt_ai_provider_spinner);
+    final android.widget.ArrayAdapter<String> adapter =
+        createDropdownAdapter(providerLabels, selectedIndex);
     selector.setAdapter(adapter);
-    selector.setSelection(Math.max(0, java.util.Arrays.asList(providers).indexOf(provider)));
-    content.addView(selector, fieldParams());
+    selector.setSelection(selectedIndex);
+    final FrameLayout selectorBox =
+        wrapDropdownSpinner(selector, R.id.advanced_lt_ai_provider_arrow);
+    final LinearLayout.LayoutParams selectorParams = fieldParams();
+    selectorParams.bottomMargin = dp(10);
+    content.addView(selectorBox, selectorParams);
     selector.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener() {
       @Override public void onNothingSelected(android.widget.AdapterView<?> parent) { }
       @Override public void onItemSelected(android.widget.AdapterView<?> parent, View view, int position, long id) {
@@ -998,6 +1195,99 @@ public final class AdvancedLtSettingsActivity extends AppCompatActivity {
           menu.show();
         });
     content.addView(form, sectionParams());
+
+    addSectionLabel(content, tr("AI taisymo veiksmai", "AI rewrite actions"));
+    final LinearLayout presetsCard = new LinearLayout(this);
+    presetsCard.setOrientation(LinearLayout.VERTICAL);
+    presetsCard.setBackground(rounded(CARD, 28, 0, Color.TRANSPARENT));
+    final Set<String> selectedIds = AdvancedLtAiPresets.getSelectedIds(this);
+    int addedPresets = 0;
+    for (AdvancedLtAiPresets.Preset preset : AdvancedLtAiPresets.ALL) {
+      if (AdvancedLtAiPresets.PRESET_SPELLING.equals(preset.id)) continue;
+      if (addedPresets > 0) presetsCard.addView(divider(dp(56)));
+      addedPresets++;
+      final CheckBox box = new CheckBox(this);
+      box.setText(preset.label(isLithuanian()));
+      box.setTextColor(PRIMARY);
+      box.setTextSize(16f);
+      box.setPadding(dp(20), dp(6), dp(20), dp(6));
+      box.setMinHeight(dp(52));
+      CompoundButtonCompat.setButtonTintList(box, checkTint());
+      box.setChecked(selectedIds.contains(preset.id));
+      box.setOnCheckedChangeListener(
+          (ignored, checked) -> AdvancedLtAiPresets.setPresetSelected(this, preset.id, checked));
+      presetsCard.addView(box, matchWrap());
+    }
+    content.addView(presetsCard, sectionParams());
+
+    addSectionLabel(content, tr("Vertimo kalbos", "Translation languages"));
+    content.addView(
+        card(
+            row(
+                R.id.advanced_lt_settings_translate_languages,
+                tr("Kalbos vertimui", "Translation languages"),
+                formatSelectedTranslateLanguagesSummary(),
+                ignored -> openScreen(SCREEN_TRANSLATE_LANGUAGES))));
+
+    addBottomSpace(content);
+  }
+
+  @NonNull
+  private String formatSelectedTranslateLanguagesSummary() {
+    final List<AdvancedLtTranslateLanguages.Language> selected =
+        AdvancedLtTranslateLanguages.getSelectedLanguages(this);
+    final boolean lt = isLithuanian();
+    final StringBuilder summary = new StringBuilder();
+    final int previewCount = Math.min(selected.size(), 5);
+    for (int i = 0; i < previewCount; i++) {
+      if (i > 0) summary.append(", ");
+      summary.append(selected.get(i).name(lt));
+    }
+    if (selected.size() > previewCount) {
+      summary.append(" (+").append(selected.size() - previewCount).append(')');
+    }
+    return summary.toString();
+  }
+
+  private void showTranslateLanguages() {
+    mCurrentScreen = SCREEN_TRANSLATE_LANGUAGES;
+    final LinearLayout content = page(tr("Vertimo kalbos", "Translation languages"), true);
+    addIntro(
+        content,
+        tr(
+            "Pažymėkite kalbas, kurios bus rodomos AI vertimo sąraše.",
+            "Select the languages shown in the AI translation dropdown."));
+
+    final LinearLayout list = new LinearLayout(this);
+    list.setId(R.id.advanced_lt_translate_languages_list);
+    list.setOrientation(LinearLayout.VERTICAL);
+    list.setBackground(rounded(CARD, 28, 0, Color.TRANSPARENT));
+    final Set<String> selectedCodes = AdvancedLtTranslateLanguages.getSelectedCodes(this);
+    final boolean lt = isLithuanian();
+    for (int i = 0; i < AdvancedLtTranslateLanguages.ALL.size(); i++) {
+      if (i > 0) list.addView(divider(dp(56)));
+      final AdvancedLtTranslateLanguages.Language language = AdvancedLtTranslateLanguages.ALL.get(i);
+      final CheckBox box = new CheckBox(this);
+      box.setText(language.name(lt));
+      box.setTextColor(PRIMARY);
+      box.setTextSize(16f);
+      box.setPadding(dp(20), dp(6), dp(20), dp(6));
+      box.setMinHeight(dp(52));
+      CompoundButtonCompat.setButtonTintList(box, checkTint());
+      box.setChecked(selectedCodes.contains(language.code));
+      box.setOnCheckedChangeListener(
+          (button, checked) -> {
+            if (!AdvancedLtTranslateLanguages.setLanguageSelected(this, language.code, checked)) {
+              button.setChecked(true);
+              toast(
+                  tr(
+                      "Turi likti bent viena kalba",
+                      "At least one language must stay selected"));
+            }
+          });
+      list.addView(box, matchWrap());
+    }
+    content.addView(list, sectionParams());
     addBottomSpace(content);
   }
 
@@ -1114,9 +1404,17 @@ public final class AdvancedLtSettingsActivity extends AppCompatActivity {
       final int gap = split ? dp(20) : 0;
       sizePane(mDetail, split ? width - navigationWidth - gap : width, gap);
     }
+    final int activeNavScreen =
+        switch (mCurrentScreen) {
+          case SCREEN_USER_DICTIONARY -> SCREEN_CORRECTION;
+          case SCREEN_TOOLBAR -> SCREEN_APPEARANCE;
+          case SCREEN_SNIPPETS -> SCREEN_TYPING;
+          case SCREEN_TRANSLATE_LANGUAGES -> SCREEN_AI;
+          default -> mCurrentScreen;
+        };
     for (int index = 0; index < mNavigationRows.size(); index++) {
       final View row = mNavigationRows.valueAt(index);
-      final boolean selected = split && mNavigationRows.keyAt(index) == mCurrentScreen;
+      final boolean selected = split && mNavigationRows.keyAt(index) == activeNavScreen;
       row.setActivated(selected);
       row.setSelected(selected);
     }
@@ -1155,7 +1453,7 @@ public final class AdvancedLtSettingsActivity extends AppCompatActivity {
       back.setScaleType(android.widget.ImageButton.ScaleType.FIT_CENTER);
       back.setPadding(dp(12), dp(24), dp(12), dp(24));
       back.setContentDescription(tr("Atgal", "Back"));
-      back.setOnClickListener(ignored -> showMain());
+      back.setOnClickListener(ignored -> navigateBack());
       header.addView(back, new LinearLayout.LayoutParams(dp(48), dp(72)));
     }
     final TextView heading = text(title, showBack ? 29f : 36f, PRIMARY);
@@ -1276,6 +1574,16 @@ public final class AdvancedLtSettingsActivity extends AppCompatActivity {
       @NonNull String defaultValue,
       @NonNull String[] labels,
       @NonNull String[] values) {
+    return choiceSetting(title, keyResource, defaultValue, labels, values, null);
+  }
+
+  private View choiceSetting(
+      @NonNull String title,
+      int keyResource,
+      @NonNull String defaultValue,
+      @NonNull String[] labels,
+      @NonNull String[] values,
+      @Nullable java.util.function.Consumer<String> onSelected) {
     final SharedPreferences preferences = keyboardPreferences();
     final String key = getString(keyResource);
     final String current = preferences.getString(key, defaultValue);
@@ -1298,6 +1606,7 @@ public final class AdvancedLtSettingsActivity extends AppCompatActivity {
                       selected[0] = which;
                       preferences.edit().putString(key, values[which]).apply();
                       summaryView.setText(labels[which]);
+                      if (onSelected != null) onSelected.accept(values[which]);
                       dialog.dismiss();
                     })
                 .setNegativeButton(tr("Atšaukti", "Cancel"), null)
@@ -1704,8 +2013,593 @@ public final class AdvancedLtSettingsActivity extends AppCompatActivity {
     return isLithuanian() ? lithuanian : english;
   }
 
+  private void addTestInputCard(@NonNull LinearLayout content) {
+    addSectionLabel(content, tr("Išbandyti klaviatūrą", "Test keyboard"));
+    final LinearLayout container = new LinearLayout(this);
+    container.setOrientation(LinearLayout.VERTICAL);
+    container.setPadding(dp(18), dp(16), dp(18), dp(16));
+    container.setBackground(rounded(CARD, 28, 0, Color.TRANSPARENT));
+    final EditText testInput = field(tr("Išbandykite klaviatūrą čia…", "Test your keyboard here…"));
+    testInput.setId(R.id.advanced_lt_test_input);
+    testInput.setSingleLine(false);
+    testInput.setMinLines(2);
+    testInput.setMaxLines(4);
+    testInput.setGravity(Gravity.TOP | Gravity.START);
+    testInput.setPadding(dp(14), dp(12), dp(14), dp(12));
+    container.addView(testInput, matchWrap());
+    content.addView(container, sectionParams());
+  }
+
+  private void showToolbar() {
+    mCurrentScreen = SCREEN_TOOLBAR;
+    final LinearLayout content = page(tr("Įrankių juosta", "Toolbar"), true);
+    addIntro(
+        content,
+        tr(
+            "Įjunkite, išjunkite arba pakeiskite įrankių juostos mygtukų eiliškumą.",
+            "Enable, disable or reorder toolbar buttons."));
+
+    final LinearLayout listCard = new LinearLayout(this);
+    listCard.setOrientation(LinearLayout.VERTICAL);
+    listCard.setBackground(rounded(CARD, 28, 0, Color.TRANSPARENT));
+    final List<String> order = AdvancedLtToolbarConfig.getLeftOrder(this);
+    for (int i = 0; i < order.size(); i++) {
+      final String id = order.get(i);
+      if (i > 0) listCard.addView(divider(dp(20)));
+      listCard.addView(toolbarConfigRow(id, i > 0, i < order.size() - 1), matchWrap());
+    }
+    listCard.addView(divider(dp(20)));
+    listCard.addView(toolbarConfigRow(AdvancedLtToolbarConfig.ACTION_UNDO, false, false), matchWrap());
+    content.addView(listCard, sectionParams());
+
+    final Button reset = secondaryButton(tr("Atkurti numatytuosius", "Reset defaults"));
+    reset.setOnClickListener(
+        ignored -> {
+          AdvancedLtToolbarConfig.resetDefaults(this);
+          mCurrentScreen = -1;
+          openScreen(SCREEN_TOOLBAR);
+          toast(tr("Numatytieji nustatymai atkurti", "Defaults restored"));
+        });
+    content.addView(reset, buttonParams());
+    addBottomSpace(content);
+  }
+
+  private View toolbarConfigRow(@NonNull String actionId, boolean canMoveUp, boolean canMoveDown) {
+    final LinearLayout row = new LinearLayout(this);
+    row.setOrientation(LinearLayout.HORIZONTAL);
+    row.setGravity(Gravity.CENTER_VERTICAL);
+    row.setPadding(dp(16), dp(10), dp(12), dp(10));
+    row.setMinimumHeight(dp(64));
+
+    final TextView title = text(toolbarActionLabel(actionId), 16f, PRIMARY);
+    row.addView(title, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+    if (canMoveUp) {
+      final Button up = button("↑");
+      up.setTextColor(SECONDARY);
+      up.setBackgroundColor(Color.TRANSPARENT);
+      up.setOnClickListener(
+          ignored -> {
+            AdvancedLtToolbarConfig.moveLeftAction(this, actionId, -1);
+            mCurrentScreen = -1;
+            openScreen(SCREEN_TOOLBAR);
+          });
+      row.addView(up, new LinearLayout.LayoutParams(dp(40), dp(40)));
+    }
+    if (canMoveDown) {
+      final Button down = button("↓");
+      down.setTextColor(SECONDARY);
+      down.setBackgroundColor(Color.TRANSPARENT);
+      down.setOnClickListener(
+          ignored -> {
+            AdvancedLtToolbarConfig.moveLeftAction(this, actionId, 1);
+            mCurrentScreen = -1;
+            openScreen(SCREEN_TOOLBAR);
+          });
+      row.addView(down, new LinearLayout.LayoutParams(dp(40), dp(40)));
+    }
+
+    final SwitchCompat toggle = new SwitchCompat(this);
+    final int switchId = toolbarActionViewId(actionId);
+    if (switchId != View.NO_ID) toggle.setId(switchId);
+    toggle.setChecked(AdvancedLtToolbarConfig.isEnabled(this, actionId));
+    toggle.setOnCheckedChangeListener(
+        (ignored, checked) -> AdvancedLtToolbarConfig.setEnabled(this, actionId, checked));
+    row.addView(toggle, new LinearLayout.LayoutParams(dp(58), dp(44)));
+    return row;
+  }
+
+  private int toolbarActionViewId(@NonNull String actionId) {
+    return switch (actionId) {
+      case AdvancedLtToolbarConfig.ACTION_VOICE -> R.id.advanced_lt_toolbar_voice;
+      case AdvancedLtToolbarConfig.ACTION_REDO -> R.id.advanced_lt_toolbar_redo;
+      case AdvancedLtToolbarConfig.ACTION_INCOGNITO -> R.id.advanced_lt_toolbar_incognito;
+      case AdvancedLtToolbarConfig.ACTION_ONE_HANDED -> R.id.advanced_lt_toolbar_one_handed;
+      case AdvancedLtToolbarConfig.ACTION_TEXT_EDIT -> R.id.advanced_lt_toolbar_text_edit;
+      default -> View.NO_ID;
+    };
+  }
+
+  @NonNull
+  private String toolbarActionLabel(@NonNull String actionId) {
+    return switch (actionId) {
+      case AdvancedLtToolbarConfig.ACTION_AI -> tr("AI taisymas (✦)", "AI rewrite (✦)");
+      case AdvancedLtToolbarConfig.ACTION_TRANSLATE -> tr("AI vertimas", "AI translate");
+      case AdvancedLtToolbarConfig.ACTION_EMOJI -> "Emoji";
+      case AdvancedLtToolbarConfig.ACTION_CLIPBOARD -> tr("Iškarpinė", "Clipboard");
+      case AdvancedLtToolbarConfig.ACTION_VOICE -> tr("Įvestis balsu", "Voice input");
+      case AdvancedLtToolbarConfig.ACTION_REDO -> tr("Grąžinti pakeitimą (Redo)", "Redo");
+      case AdvancedLtToolbarConfig.ACTION_INCOGNITO -> tr("Privatus režimas (Incognito)", "Incognito mode");
+      case AdvancedLtToolbarConfig.ACTION_ONE_HANDED -> tr("Vienos rankos režimas", "One-handed mode");
+      case AdvancedLtToolbarConfig.ACTION_TEXT_EDIT -> tr("Teksto redagavimo skydelis", "Text editing panel");
+      case AdvancedLtToolbarConfig.ACTION_UNDO -> tr("Atšaukti (Undo)", "Undo");
+      default -> actionId;
+    };
+  }
+
+  private void showSnippets() {
+    mCurrentScreen = SCREEN_SNIPPETS;
+    final LinearLayout content = page(tr("Prisegti šablonai", "Pinned snippets"), true);
+    addIntro(
+        content,
+        tr(
+            "Pridėkite arba redaguokite prisegtus tekstus, kurie visada lieka iškarpinėje.",
+            "Add or edit pinned snippets that stay saved in your clipboard."));
+
+    final Button add = primaryButton(tr("Pridėti naują šabloną", "Add new snippet"));
+    add.setOnClickListener(ignored -> showSnippetDialog(-1, ""));
+    content.addView(add, sectionParams());
+
+    final List<BaltboardClipboardStore.StoredEntry> all = BaltboardClipboardStore.readAll(this);
+    final LinearLayout listCard = new LinearLayout(this);
+    listCard.setOrientation(LinearLayout.VERTICAL);
+    listCard.setBackground(rounded(CARD, 28, 0, Color.TRANSPARENT));
+    int pinnedCount = 0;
+    for (int i = 0; i < all.size(); i++) {
+      final BaltboardClipboardStore.StoredEntry entry = all.get(i);
+      if (!entry.favorite) continue;
+      if (pinnedCount > 0) listCard.addView(divider(dp(20)));
+      pinnedCount++;
+      final int historyIndex = i;
+      listCard.addView(
+          row(
+              View.NO_ID,
+              entry.text.length() > 60 ? entry.text.substring(0, 60) + "…" : entry.text,
+              tr("Bakstelėkite norėdami redaguoti", "Tap to edit"),
+              ignored -> showSnippetDialog(historyIndex, entry.text)),
+          matchWrap());
+    }
+    if (pinnedCount == 0) {
+      content.addView(
+          infoCard(
+              tr(
+                  "Kol kas nėra prisegtų šablonų.",
+                  "No pinned snippets yet.")));
+    } else {
+      content.addView(listCard, sectionParams());
+    }
+    addBottomSpace(content);
+  }
+
+  private void showSnippetDialog(int historyIndex, @NonNull String initialText) {
+    final EditText input = field(tr("Įveskite tekstą…", "Enter text…"));
+    input.setSingleLine(false);
+    input.setMinLines(3);
+    input.setMaxLines(6);
+    input.setGravity(Gravity.TOP | Gravity.START);
+    input.setPadding(dp(14), dp(12), dp(14), dp(12));
+    input.setText(initialText);
+
+    final FrameLayout wrapper = new FrameLayout(this);
+    wrapper.setPadding(dp(20), dp(12), dp(20), dp(4));
+    wrapper.addView(input, matchWrap());
+
+    final AlertDialog.Builder builder =
+        new AlertDialog.Builder(this)
+            .setTitle(
+                historyIndex >= 0
+                    ? tr("Redaguoti šabloną", "Edit snippet")
+                    : tr("Naujas šablonas", "New snippet"))
+            .setView(wrapper)
+            .setPositiveButton(
+                tr("Išsaugoti", "Save"),
+                (dialog, which) -> {
+                  final String updated = input.getText().toString().trim();
+                  if (!updated.isEmpty()) {
+                    BaltboardClipboardStore.addOrUpdatePinned(this, historyIndex, updated);
+                    mCurrentScreen = -1;
+                    openScreen(SCREEN_SNIPPETS);
+                  }
+                })
+            .setNegativeButton(tr("Atšaukti", "Cancel"), null);
+    if (historyIndex >= 0) {
+      builder.setNeutralButton(
+          tr("Ištrinti", "Delete"),
+          (dialog, which) -> {
+            final List<BaltboardClipboardStore.StoredEntry> all =
+                BaltboardClipboardStore.readAll(this);
+            if (historyIndex < all.size()) {
+              all.remove(historyIndex);
+              BaltboardClipboardStore.writeAll(this, all);
+              mCurrentScreen = -1;
+              openScreen(SCREEN_SNIPPETS);
+            }
+          });
+    }
+    builder.show();
+  }
+
+  private void showUserDictionary() {
+    mCurrentScreen = SCREEN_USER_DICTIONARY;
+    final LinearLayout content = page(tr("Asmeninis žodynas", "Personal dictionary"), true);
+    addIntro(
+        content,
+        tr(
+            "Išsaugoti žodžiai naudojami siūlymams ir taisymui. Galite juos peržiūrėti, pridėti, redaguoti arba ištrinti.",
+            "Saved words are used for suggestions and autocorrect. You can view, add, edit, or delete them."));
+
+    final EditText searchInput = field(tr("Ieškoti žodžio…", "Search words…"));
+    searchInput.setId(R.id.advanced_lt_user_dictionary_search);
+    searchInput.setLayoutParams(new LinearLayout.LayoutParams(-1, dp(50)));
+
+    final LinearLayout listHost = new LinearLayout(this);
+    listHost.setId(R.id.advanced_lt_user_dictionary_list);
+    listHost.setOrientation(LinearLayout.VERTICAL);
+
+    final List<BaltboardUserDictionaryStore.SavedWord> allWords = new ArrayList<>();
+    final boolean[] loaded = {false};
+
+    final Runnable[] reloadHolder = new Runnable[1];
+    final Runnable render =
+        () ->
+            renderUserDictionaryList(
+                listHost,
+                allWords,
+                searchInput.getText().toString(),
+                loaded[0],
+                reloadHolder[0]);
+    reloadHolder[0] =
+        () ->
+            mBackupExecutor.execute(
+                () -> {
+                  final List<BaltboardUserDictionaryStore.SavedWord> fetched =
+                      BaltboardUserDictionaryStore.loadWords(getApplicationContext());
+                  mMainHandler.post(
+                      () -> {
+                        if (isFinishing()
+                            || isDestroyed()
+                            || mCurrentScreen != SCREEN_USER_DICTIONARY) {
+                          return;
+                        }
+                        allWords.clear();
+                        allWords.addAll(fetched);
+                        loaded[0] = true;
+                        render.run();
+                      });
+                });
+
+    final Button addButton = primaryButton(tr("Pridėti žodį", "Add word"));
+    addButton.setId(R.id.advanced_lt_user_dictionary_add);
+    addButton.setOnClickListener(ignored -> showUserWordDialog(null, reloadHolder[0]));
+    content.addView(addButton, sectionParams());
+
+    final LinearLayout searchCard = new LinearLayout(this);
+    searchCard.setOrientation(LinearLayout.VERTICAL);
+    searchCard.setPadding(dp(16), dp(14), dp(16), dp(14));
+    searchCard.setBackground(rounded(CARD, 28, 0, Color.TRANSPARENT));
+    searchCard.addView(searchInput);
+    content.addView(searchCard, sectionParams());
+
+    searchInput.addTextChangedListener(
+        new android.text.TextWatcher() {
+          @Override
+          public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+
+          @Override
+          public void onTextChanged(CharSequence s, int start, int before, int count) {}
+
+          @Override
+          public void afterTextChanged(android.text.Editable s) {
+            render.run();
+          }
+        });
+
+    content.addView(listHost, sectionParams());
+    addBottomSpace(content);
+    reloadHolder[0].run();
+  }
+
+  private void renderUserDictionaryList(
+      @NonNull LinearLayout host,
+      @NonNull List<BaltboardUserDictionaryStore.SavedWord> allWords,
+      @NonNull String query,
+      boolean loaded,
+      @NonNull Runnable onChanged) {
+    host.removeAllViews();
+    if (!loaded) {
+      host.addView(infoCard(tr("Kraunamas žodynas…", "Loading dictionary…")), matchWrap());
+      return;
+    }
+    if (allWords.isEmpty()) {
+      host.addView(infoCard(tr("Išsaugotų žodžių dar nėra.", "No saved words yet.")), matchWrap());
+      return;
+    }
+    final String foldedQuery = LithuanianDiacritics.foldString(query.trim());
+    final List<BaltboardUserDictionaryStore.SavedWord> visible = new ArrayList<>();
+    for (BaltboardUserDictionaryStore.SavedWord entry : allWords) {
+      if (foldedQuery.isEmpty()
+          || LithuanianDiacritics.foldString(entry.word).contains(foldedQuery)) {
+        visible.add(entry);
+      }
+    }
+    if (visible.isEmpty()) {
+      host.addView(infoCard(tr("Žodžių nerasta.", "No matching words.")), matchWrap());
+      return;
+    }
+    final LinearLayout listCard = new LinearLayout(this);
+    listCard.setOrientation(LinearLayout.VERTICAL);
+    listCard.setBackground(rounded(CARD, 28, 0, Color.TRANSPARENT));
+    for (int i = 0; i < visible.size(); i++) {
+      if (i > 0) listCard.addView(divider(dp(20)));
+      final BaltboardUserDictionaryStore.SavedWord entry = visible.get(i);
+      listCard.addView(
+          row(
+              View.NO_ID,
+              entry.word,
+              localeDisplayName(entry.locale),
+              ignored -> showUserWordDialog(entry, onChanged)),
+          matchWrap());
+    }
+    host.addView(listCard, matchWrap());
+  }
+
+  private void showUserWordDialog(
+      @Nullable BaltboardUserDictionaryStore.SavedWord existing, @NonNull Runnable onChanged) {
+    final LinearLayout body = new LinearLayout(this);
+    body.setOrientation(LinearLayout.VERTICAL);
+    body.setPadding(dp(20), dp(12), dp(20), dp(4));
+
+    final EditText wordInput = field(tr("Įveskite žodį…", "Enter word…"));
+    wordInput.setPadding(dp(14), dp(12), dp(14), dp(12));
+    if (existing != null) {
+      wordInput.setText(existing.word);
+      wordInput.setSelection(existing.word.length());
+    }
+    body.addView(wordInput, new LinearLayout.LayoutParams(-1, dp(52)));
+
+    final List<String> locales = BaltboardUserDictionaryStore.getAvailableLocales(this);
+    final String[] chosenLocale = {existing != null ? existing.locale : locales.get(0)};
+    if (existing == null && locales.size() > 1) {
+      body.addView(labelWithTopMargin(tr("Žodyno kalba", "Dictionary language")));
+      final String[] localeLabels = new String[locales.size()];
+      for (int i = 0; i < locales.size(); i++) {
+        localeLabels[i] = localeDisplayName(locales.get(i));
+      }
+      final Spinner localeSpinner = new Spinner(this, Spinner.MODE_DROPDOWN);
+      localeSpinner.setAdapter(createDropdownAdapter(localeLabels, 0));
+      localeSpinner.setSelection(0);
+      localeSpinner.setOnItemSelectedListener(
+          new android.widget.AdapterView.OnItemSelectedListener() {
+            @Override
+            public void onNothingSelected(android.widget.AdapterView<?> parent) {}
+
+            @Override
+            public void onItemSelected(
+                android.widget.AdapterView<?> parent, View view, int position, long id) {
+              chosenLocale[0] = locales.get(position);
+            }
+          });
+      body.addView(wrapDropdownSpinner(localeSpinner, View.NO_ID), fieldParams());
+    }
+
+    final AlertDialog.Builder builder =
+        new AlertDialog.Builder(this)
+            .setTitle(
+                existing != null
+                    ? tr("Redaguoti žodį", "Edit word")
+                    : tr("Pridėti žodį", "Add word"))
+            .setView(body)
+            .setPositiveButton(
+                tr("Išsaugoti", "Save"),
+                (dialog, which) -> {
+                  final String updated = wordInput.getText().toString().trim();
+                  if (updated.isEmpty()) return;
+                  final String targetLocale = chosenLocale[0];
+                  mBackupExecutor.execute(
+                      () -> {
+                        if (existing != null) {
+                          BaltboardUserDictionaryStore.updateWord(
+                              this,
+                              targetLocale,
+                              existing.word,
+                              updated,
+                              existing.frequency);
+                        } else {
+                          BaltboardUserDictionaryStore.addWord(
+                              this,
+                              targetLocale,
+                              updated,
+                              BaltboardUserDictionaryStore.DEFAULT_WORD_FREQUENCY);
+                        }
+                        mMainHandler.post(onChanged);
+                      });
+                })
+            .setNegativeButton(tr("Atšaukti", "Cancel"), null);
+    if (existing != null) {
+      builder.setNeutralButton(
+          tr("Ištrinti", "Delete"),
+          (dialog, which) ->
+              mBackupExecutor.execute(
+                  () -> {
+                    BaltboardUserDictionaryStore.deleteWord(this, existing.locale, existing.word);
+                    mMainHandler.post(onChanged);
+                  }));
+    }
+    builder.show();
+  }
+
+  @NonNull
+  private String localeDisplayName(@NonNull String locale) {
+    if ("lt".equalsIgnoreCase(locale)) return tr("Lietuvių", "Lithuanian");
+    if ("en".equalsIgnoreCase(locale)) return tr("Anglų", "English");
+    final String name =
+        Locale.forLanguageTag(locale)
+            .getDisplayLanguage(isLithuanian() ? Locale.forLanguageTag("lt") : Locale.ENGLISH);
+    return TextUtils.isEmpty(name) ? locale.toUpperCase(Locale.ROOT) : name;
+  }
+
+  @NonNull
+  private android.widget.ArrayAdapter<String> createDropdownAdapter(
+      @NonNull String[] items, int selectedIndex) {
+    final android.widget.ArrayAdapter<String> adapter =
+        new android.widget.ArrayAdapter<>(
+            this, android.R.layout.simple_spinner_item, items) {
+          @Override
+          public View getView(int position, View convertView, ViewGroup parent) {
+            final View view = super.getView(position, convertView, parent);
+            if (view instanceof TextView textView) {
+              textView.setTextColor(PRIMARY);
+              textView.setTextSize(16f);
+              textView.setSingleLine(true);
+              textView.setEllipsize(TextUtils.TruncateAt.END);
+            }
+            return view;
+          }
+
+          @Override
+          public View getDropDownView(int position, View convertView, ViewGroup parent) {
+            final View view = super.getDropDownView(position, convertView, parent);
+            if (view instanceof TextView textView) {
+              final boolean current = position == selectedIndex;
+              textView.setText(current ? "✓  " + items[position] : items[position]);
+              textView.setTextColor(current ? ACCENT : PRIMARY);
+              textView.setTypeface(null, current ? Typeface.BOLD : Typeface.NORMAL);
+              textView.setTextSize(16f);
+              textView.setPadding(dp(16), dp(12), dp(16), dp(12));
+              textView.setMinHeight(dp(48));
+            }
+            return view;
+          }
+        };
+    adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+    return adapter;
+  }
+
+  @NonNull
+  private FrameLayout wrapDropdownSpinner(@NonNull Spinner spinner, int arrowId) {
+    spinner.setBackgroundColor(Color.TRANSPARENT);
+    spinner.setPadding(dp(14), 0, dp(44), 0);
+    spinner.setPopupBackgroundDrawable(rounded(CARD, 14, 1, DIVIDER));
+    spinner.setDropDownVerticalOffset(dp(54));
+
+    final FrameLayout wrapper = new FrameLayout(this);
+    wrapper.setBackground(rounded(FIELD, 14, 1, DIVIDER));
+    wrapper.addView(
+        spinner,
+        new FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+    final ImageView arrow = new ImageView(this);
+    if (arrowId != View.NO_ID) arrow.setId(arrowId);
+    arrow.setImageResource(R.drawable.advanced_lt_ic_dropdown);
+    arrow.setColorFilter(PRIMARY);
+    arrow.setClickable(false);
+    arrow.setFocusable(false);
+    arrow.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+    final FrameLayout.LayoutParams arrowParams =
+        new FrameLayout.LayoutParams(dp(24), dp(24), Gravity.END | Gravity.CENTER_VERTICAL);
+    arrowParams.setMarginEnd(dp(14));
+    wrapper.addView(arrow, arrowParams);
+    return wrapper;
+  }
+
+  private void startBackupRestoreDialog(boolean export) {
+    final List<GlobalPrefsBackup.ProviderDetails> providers =
+        BaltboardBackupManager.getBackupProviders(this);
+    final CharSequence[] titles = new CharSequence[providers.size()];
+    final boolean[] checkedPrimitives = new boolean[providers.size()];
+    final Boolean[] checked = new Boolean[providers.size()];
+    for (int i = 0; i < providers.size(); i++) {
+      titles[i] = getText(providers.get(i).providerTitle);
+      checkedPrimitives[i] = true;
+      checked[i] = true;
+    }
+    new AlertDialog.Builder(this)
+        .setTitle(
+            export
+                ? tr("Ką įtraukti į atsarginę kopiją?", "Choose data to export")
+                : tr("Ką atkurti iš failo?", "Choose data to restore"))
+        .setMultiChoiceItems(
+            titles,
+            checkedPrimitives,
+            (ignored, which, isChecked) -> checked[which] = isChecked)
+        .setNegativeButton(tr("Atšaukti", "Cancel"), null)
+        .setPositiveButton(
+            export ? tr("Eksportuoti", "Export") : tr("Pasirinkti failą", "Choose file"),
+            (ignored, which) -> {
+              mPendingBackupProviders = providers;
+              mPendingBackupChecked = checked;
+              try {
+                if (export) {
+                  mExportLauncher.launch(BaltboardBackupManager.BACKUP_FILENAME);
+                } else {
+                  mImportLauncher.launch(new String[] {"text/xml", "application/xml", "*/*"});
+                }
+              } catch (Exception e) {
+                toast(tr("Nepavyko atidaryti failų parinkiklio", "Could not open file picker"));
+              }
+            })
+        .show();
+  }
+
+  private void onExportUriSelected(@Nullable Uri uri) {
+    final List<GlobalPrefsBackup.ProviderDetails> providers = mPendingBackupProviders;
+    final Boolean[] checked = mPendingBackupChecked;
+    mPendingBackupProviders = null;
+    mPendingBackupChecked = null;
+    if (uri == null || providers == null || checked == null) return;
+    mBackupExecutor.execute(
+        () -> {
+          try (OutputStream out = getContentResolver().openOutputStream(uri)) {
+            if (out == null) throw new IllegalStateException("Null output stream");
+            BaltboardBackupManager.exportBackup(this, providers, checked, out);
+            mMainHandler.post(
+                () -> toast(tr("Atsarginė kopija išsaugota", "Backup exported")));
+          } catch (Exception e) {
+            mMainHandler.post(
+                () ->
+                    toast(
+                        tr("Nepavyko išsaugoti atsarginės kopijos", "Backup export failed")));
+          }
+        });
+  }
+
+  private void onImportUriSelected(@Nullable Uri uri) {
+    final List<GlobalPrefsBackup.ProviderDetails> providers = mPendingBackupProviders;
+    final Boolean[] checked = mPendingBackupChecked;
+    mPendingBackupProviders = null;
+    mPendingBackupChecked = null;
+    if (uri == null || providers == null || checked == null) return;
+    mBackupExecutor.execute(
+        () -> {
+          try (InputStream in = getContentResolver().openInputStream(uri)) {
+            if (in == null) throw new IllegalStateException("Null input stream");
+            BaltboardBackupManager.restoreBackup(this, providers, checked, in);
+            mMainHandler.post(
+                () -> {
+                  toast(tr("Nustatymai atkurti", "Settings restored"));
+                  showMain();
+                });
+          } catch (Exception e) {
+            mMainHandler.post(
+                () -> toast(tr("Nepavyko atkurti iš failo", "Restore failed")));
+          }
+        });
+  }
+
   @Override
   protected void onDestroy() {
+    mBackupExecutor.shutdownNow();
     mGeminiClient.close();
     super.onDestroy();
   }

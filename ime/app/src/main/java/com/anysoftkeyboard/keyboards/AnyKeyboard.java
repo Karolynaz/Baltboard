@@ -36,6 +36,7 @@ import com.anysoftkeyboard.dictionaries.BTreeDictionary;
 import com.anysoftkeyboard.ime.AnySoftKeyboardBase;
 import com.anysoftkeyboard.keyboardextensions.KeyboardExtension;
 import com.anysoftkeyboard.keyboards.views.KeyDrawableStateProvider;
+import com.anysoftkeyboard.prefs.DirectBootAwareSharedPreferences;
 import com.anysoftkeyboard.utils.EmojiUtils;
 import com.anysoftkeyboard.utils.Workarounds;
 import com.menny.android.anysoftkeyboard.AnyApplication;
@@ -412,7 +413,20 @@ public abstract class AnyKeyboard extends Keyboard {
     final boolean disallowGenericRowsOverride =
         KeyboardPrefs.disallowGenericRowOverride(mLocalContext);
     mGenericRowsHeight = 0;
-    if (!mTopRowWasCreated || disallowGenericRowsOverride) {
+    boolean addTopRow = !mTopRowWasCreated || disallowGenericRowsOverride;
+    if (isAlphabetKeyboard()) {
+      final String numberRowMode =
+          DirectBootAwareSharedPreferences.create(mLocalContext)
+              .getString(
+                  mLocalContext.getString(R.string.settings_key_baltboard_number_row_mode),
+                  "default");
+      if ("always".equals(numberRowMode)) {
+        addTopRow = true;
+      } else if ("never".equals(numberRowMode)) {
+        addTopRow = false;
+      }
+    }
+    if (addTopRow) {
       Logger.d(TAG, "Top row layout id %s", topRowPlugin.getId());
       GenericRowKeyboard rowKeyboard =
           new GenericRowKeyboard(

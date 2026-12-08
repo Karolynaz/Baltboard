@@ -1,7 +1,8 @@
 package lt.klaviatura.advanced;
 
-import android.graphics.Color;
+import android.content.Context;
 import android.content.res.ColorStateList;
+import android.graphics.Color;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
@@ -10,11 +11,15 @@ import android.widget.ImageButton;
 import android.widget.LinearLayout;
 import androidx.annotation.DrawableRes;
 import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
 import androidx.annotation.StringRes;
 import com.anysoftkeyboard.keyboards.views.KeyboardViewContainerView;
-import com.menny.android.anysoftkeyboard.R;
 import com.anysoftkeyboard.theme.KeyboardThemeFactory;
+import com.menny.android.anysoftkeyboard.R;
 import io.reactivex.disposables.Disposable;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 
 /** The idle toolbar shown before the user starts typing a word. */
 public final class AdvancedLtToolbarAction
@@ -22,6 +27,7 @@ public final class AdvancedLtToolbarAction
 
   private final Runnable mAiAction;
   private final Runnable mTranslateAction;
+  private View.OnLongClickListener mAiLongClickAction;
   private ImageButton mTranslateButton;
   private boolean mTranslateEnabled;
   private final Runnable mEmojiAction;
@@ -29,10 +35,32 @@ public final class AdvancedLtToolbarAction
   private final Runnable mSettingsAction;
   private View.OnLongClickListener mQuickSettingsAction;
   private final Runnable mUndoAction;
+  private Runnable mVoiceAction;
+  private Runnable mRedoAction;
+  private Runnable mIncognitoAction;
+  private Runnable mOneHandedAction;
+  private Runnable mTextEditAction;
   private View mRootView;
   private ImageButton mEmojiButton;
   private ImageButton mClipboardButton;
   private ImageButton mAiButton;
+  private ImageButton mVoiceButton;
+  private ImageButton mRedoButton;
+  private ImageButton mIncognitoButton;
+  private ImageButton mOneHandedButton;
+  private ImageButton mTextEditButton;
+  private ImageButton mUndoButton;
+  private boolean mEmojiEnabled = true;
+  private boolean mClipboardEnabled = true;
+  private boolean mVoiceEnabled = false;
+  private boolean mRedoEnabled = false;
+  private boolean mIncognitoEnabled = false;
+  private boolean mOneHandedEnabled = false;
+  private boolean mTextEditEnabled = false;
+  private boolean mUndoEnabled = true;
+  private boolean mIncognitoActive = false;
+  private boolean mOneHandedActive = false;
+  private int mIconColor = Color.WHITE;
   private Disposable mThemeSubscription;
   private boolean mVisible = true;
   private boolean mObscured;
@@ -73,6 +101,102 @@ public final class AdvancedLtToolbarAction
     mQuickSettingsAction = listener;
   }
 
+  public void setAiLongClickAction(@Nullable View.OnLongClickListener listener) {
+    mAiLongClickAction = listener;
+    if (mAiButton != null) {
+      mAiButton.setOnLongClickListener(listener);
+    }
+  }
+
+  public void setExtraActions(
+      @Nullable Runnable voiceAction,
+      @Nullable Runnable redoAction,
+      @Nullable Runnable incognitoAction,
+      @Nullable Runnable oneHandedAction) {
+    mVoiceAction = voiceAction;
+    mRedoAction = redoAction;
+    mIncognitoAction = incognitoAction;
+    mOneHandedAction = oneHandedAction;
+  }
+
+  public void setTextEditAction(@Nullable Runnable textEditAction) {
+    mTextEditAction = textEditAction;
+  }
+
+  public void setIncognitoActive(boolean active) {
+    mIncognitoActive = active;
+    updateToggleHighlights();
+  }
+
+  public void setOneHandedActive(boolean active) {
+    mOneHandedActive = active;
+    updateToggleHighlights();
+  }
+
+  public void applyConfig(@NonNull Context context) {
+    mAiEnabled = AdvancedLtToolbarConfig.isEnabled(context, AdvancedLtToolbarConfig.ACTION_AI);
+    mTranslateEnabled =
+        mTranslateAction != null
+            && AdvancedLtToolbarConfig.isEnabled(context, AdvancedLtToolbarConfig.ACTION_TRANSLATE);
+    mEmojiEnabled = AdvancedLtToolbarConfig.isEnabled(context, AdvancedLtToolbarConfig.ACTION_EMOJI);
+    mClipboardEnabled =
+        AdvancedLtToolbarConfig.isEnabled(context, AdvancedLtToolbarConfig.ACTION_CLIPBOARD);
+    mVoiceEnabled =
+        mVoiceAction != null
+            && AdvancedLtToolbarConfig.isEnabled(context, AdvancedLtToolbarConfig.ACTION_VOICE);
+    mRedoEnabled =
+        mRedoAction != null
+            && AdvancedLtToolbarConfig.isEnabled(context, AdvancedLtToolbarConfig.ACTION_REDO);
+    mIncognitoEnabled =
+        mIncognitoAction != null
+            && AdvancedLtToolbarConfig.isEnabled(context, AdvancedLtToolbarConfig.ACTION_INCOGNITO);
+    mOneHandedEnabled =
+        mOneHandedAction != null
+            && AdvancedLtToolbarConfig.isEnabled(context, AdvancedLtToolbarConfig.ACTION_ONE_HANDED);
+    mTextEditEnabled =
+        mTextEditAction != null
+            && AdvancedLtToolbarConfig.isEnabled(context, AdvancedLtToolbarConfig.ACTION_TEXT_EDIT);
+    mUndoEnabled = AdvancedLtToolbarConfig.isEnabled(context, AdvancedLtToolbarConfig.ACTION_UNDO);
+
+    if (mLeftActions != null) {
+      final Map<String, ImageButton> byId = new HashMap<>();
+      if (mAiButton != null) byId.put(AdvancedLtToolbarConfig.ACTION_AI, mAiButton);
+      if (mTranslateButton != null) {
+        byId.put(AdvancedLtToolbarConfig.ACTION_TRANSLATE, mTranslateButton);
+      }
+      if (mEmojiButton != null) byId.put(AdvancedLtToolbarConfig.ACTION_EMOJI, mEmojiButton);
+      if (mClipboardButton != null) {
+        byId.put(AdvancedLtToolbarConfig.ACTION_CLIPBOARD, mClipboardButton);
+      }
+      if (mVoiceButton != null) byId.put(AdvancedLtToolbarConfig.ACTION_VOICE, mVoiceButton);
+      if (mRedoButton != null) byId.put(AdvancedLtToolbarConfig.ACTION_REDO, mRedoButton);
+      if (mIncognitoButton != null) {
+        byId.put(AdvancedLtToolbarConfig.ACTION_INCOGNITO, mIncognitoButton);
+      }
+      if (mOneHandedButton != null) {
+        byId.put(AdvancedLtToolbarConfig.ACTION_ONE_HANDED, mOneHandedButton);
+      }
+      if (mTextEditButton != null) {
+        byId.put(AdvancedLtToolbarConfig.ACTION_TEXT_EDIT, mTextEditButton);
+      }
+
+      final List<String> order = AdvancedLtToolbarConfig.getLeftOrder(context);
+      mLeftActions.removeAllViews();
+      for (String id : order) {
+        final ImageButton button = byId.remove(id);
+        if (button == null) continue;
+        mLeftActions.addView(button);
+      }
+      for (ImageButton leftover : byId.values()) {
+        mLeftActions.addView(leftover);
+      }
+      applyButtonVisibilities();
+      updateClipboardHint();
+      updateClipboardHintMargins();
+      updateToggleHighlights();
+    }
+  }
+
   @Override
   public @NonNull View inflateActionView(@NonNull ViewGroup parent) {
     final FrameLayout toolbar = new FrameLayout(parent.getContext());
@@ -99,6 +223,7 @@ public final class AdvancedLtToolbarAction
             R.drawable.advanced_lt_ic_ai_check,
             R.string.advanced_lt_toolbar_ai,
             mAiAction);
+    mAiButton.setOnLongClickListener(mAiLongClickAction);
     mAiButton.setVisibility(mAiEnabled ? View.VISIBLE : View.GONE);
     if (mTranslateAction != null) {
       mTranslateButton = addButton(leftActions, R.drawable.advanced_lt_ic_translate,
@@ -115,6 +240,51 @@ public final class AdvancedLtToolbarAction
         R.drawable.advanced_lt_ic_clipboard,
         R.string.advanced_lt_toolbar_clipboard,
         mClipboardAction);
+    if (mVoiceAction != null) {
+      mVoiceButton =
+          addButton(
+              leftActions,
+              R.drawable.advanced_lt_ic_mic,
+              R.string.advanced_lt_toolbar_voice,
+              mVoiceAction);
+      mVoiceButton.setVisibility(mVoiceEnabled ? View.VISIBLE : View.GONE);
+    }
+    if (mRedoAction != null) {
+      mRedoButton =
+          addButton(
+              leftActions,
+              R.drawable.advanced_lt_ic_redo,
+              R.string.advanced_lt_toolbar_redo,
+              mRedoAction);
+      mRedoButton.setVisibility(mRedoEnabled ? View.VISIBLE : View.GONE);
+    }
+    if (mIncognitoAction != null) {
+      mIncognitoButton =
+          addButton(
+              leftActions,
+              R.drawable.advanced_lt_ic_incognito,
+              R.string.advanced_lt_toolbar_incognito,
+              mIncognitoAction);
+      mIncognitoButton.setVisibility(mIncognitoEnabled ? View.VISIBLE : View.GONE);
+    }
+    if (mOneHandedAction != null) {
+      mOneHandedButton =
+          addButton(
+              leftActions,
+              R.drawable.advanced_lt_ic_one_handed,
+              R.string.advanced_lt_toolbar_one_handed,
+              mOneHandedAction);
+      mOneHandedButton.setVisibility(mOneHandedEnabled ? View.VISIBLE : View.GONE);
+    }
+    if (mTextEditAction != null) {
+      mTextEditButton =
+          addButton(
+              leftActions,
+              R.drawable.advanced_lt_ic_text_edit,
+              R.string.advanced_lt_toolbar_text_edit,
+              mTextEditAction);
+      mTextEditButton.setVisibility(mTextEditEnabled ? View.VISIBLE : View.GONE);
+    }
 
     final ImageButton settings =
         createButton(
@@ -128,12 +298,13 @@ public final class AdvancedLtToolbarAction
             dp(parent, 44), dp(parent, 44), Gravity.END | Gravity.CENTER_VERTICAL);
     settingsParams.setMargins(dp(parent, 3), 0, dp(parent, 3), 0);
     toolbar.addView(settings, settingsParams);
-    final ImageButton undo = createButton(
+    mUndoButton = createButton(
         toolbar, R.drawable.advanced_lt_ic_undo, R.string.advanced_lt_toolbar_undo, mUndoAction);
+    mUndoButton.setVisibility(mUndoEnabled ? View.VISIBLE : View.GONE);
     final FrameLayout.LayoutParams undoParams = new FrameLayout.LayoutParams(
         dp(parent, 44), dp(parent, 44), Gravity.END | Gravity.CENTER_VERTICAL);
     undoParams.setMarginEnd(dp(parent, 53));
-    toolbar.addView(undo, undoParams);
+    toolbar.addView(mUndoButton, undoParams);
 
     mClipboardHint = new android.widget.TextView(parent.getContext());
     mClipboardHint.setSingleLine(true);
@@ -164,9 +335,14 @@ public final class AdvancedLtToolbarAction
     mRootView = toolbar;
     if (mThemeSubscription != null) mThemeSubscription.dispose();
     mThemeSubscription = KeyboardThemeFactory.observeCurrentTheme(parent.getContext())
-        .subscribe(theme -> tintButtons(toolbar,
-            AdvancedLtTheme.isLightTheme(theme.getId())
-                ? Color.rgb(51, 51, 51) : Color.WHITE));
+        .subscribe(theme -> {
+          mIconColor = AdvancedLtTheme.isLightTheme(theme.getId())
+              ? Color.rgb(51, 51, 51) : Color.WHITE;
+          tintButtons(toolbar, mIconColor);
+          updateToggleHighlights();
+        });
+    applyButtonVisibilities();
+    updateToggleHighlights();
     toolbar.setVisibility(mVisible && !mObscured ? View.VISIBLE : View.GONE);
     return toolbar;
   }
@@ -191,7 +367,49 @@ public final class AdvancedLtToolbarAction
   }
 
   private int hintStartMargin() {
+    if (mLeftActions != null) {
+      int visibleBeforeClipboard = 0;
+      for (int i = 0; i < mLeftActions.getChildCount(); i++) {
+        final View child = mLeftActions.getChildAt(i);
+        if (child == mClipboardButton) continue;
+        if (child.getVisibility() == View.VISIBLE) visibleBeforeClipboard++;
+      }
+      return 11 + visibleBeforeClipboard * 50;
+    }
     return 61 + (mAiEnabled ? 50 : 0) + (mTranslateEnabled && mTranslateAction != null ? 50 : 0);
+  }
+
+  private void applyButtonVisibilities() {
+    if (mAiButton != null) mAiButton.setVisibility(mAiEnabled ? View.VISIBLE : View.GONE);
+    if (mTranslateButton != null) {
+      mTranslateButton.setVisibility(mTranslateEnabled ? View.VISIBLE : View.GONE);
+    }
+    if (mEmojiButton != null) mEmojiButton.setVisibility(mEmojiEnabled ? View.VISIBLE : View.GONE);
+    if (mVoiceButton != null) mVoiceButton.setVisibility(mVoiceEnabled ? View.VISIBLE : View.GONE);
+    if (mRedoButton != null) mRedoButton.setVisibility(mRedoEnabled ? View.VISIBLE : View.GONE);
+    if (mIncognitoButton != null) {
+      mIncognitoButton.setVisibility(mIncognitoEnabled ? View.VISIBLE : View.GONE);
+    }
+    if (mOneHandedButton != null) {
+      mOneHandedButton.setVisibility(mOneHandedEnabled ? View.VISIBLE : View.GONE);
+    }
+    if (mTextEditButton != null) {
+      mTextEditButton.setVisibility(mTextEditEnabled ? View.VISIBLE : View.GONE);
+    }
+    if (mUndoButton != null) mUndoButton.setVisibility(mUndoEnabled ? View.VISIBLE : View.GONE);
+  }
+
+  private void updateToggleHighlights() {
+    if (mRootView == null) return;
+    final int activeColor = AdvancedLtTheme.accent(mRootView.getContext());
+    if (mIncognitoButton != null) {
+      mIncognitoButton.setImageTintList(
+          ColorStateList.valueOf(mIncognitoActive ? activeColor : mIconColor));
+    }
+    if (mOneHandedButton != null) {
+      mOneHandedButton.setImageTintList(
+          ColorStateList.valueOf(mOneHandedActive ? activeColor : mIconColor));
+    }
   }
 
   public void setClipboardHint(String text, Runnable pasteAction, Runnable dismissAction) {
@@ -211,7 +429,9 @@ public final class AdvancedLtToolbarAction
   private void updateClipboardHint() {
     if (mClipboardHint == null) return;
     boolean visible = mClipboardText != null && mPasteAction != null;
-    if (mClipboardButton != null) mClipboardButton.setVisibility(visible ? View.GONE : View.VISIBLE);
+    if (mClipboardButton != null) {
+      mClipboardButton.setVisibility(!visible && mClipboardEnabled ? View.VISIBLE : View.GONE);
+    }
     mClipboardHintContainer.setVisibility(visible ? View.VISIBLE : View.GONE);
     if (visible) {
       String preview = mClipboardText.substring(0, Math.min(mClipboardText.length(), 160))
@@ -282,6 +502,12 @@ public final class AdvancedLtToolbarAction
     mClipboardButton = null;
     mAiButton = null;
     mTranslateButton = null;
+    mVoiceButton = null;
+    mRedoButton = null;
+    mIncognitoButton = null;
+    mOneHandedButton = null;
+    mTextEditButton = null;
+    mUndoButton = null;
     mLeftActions = null;
     mClipboardHint = null;
     mClipboardHintContainer = null;

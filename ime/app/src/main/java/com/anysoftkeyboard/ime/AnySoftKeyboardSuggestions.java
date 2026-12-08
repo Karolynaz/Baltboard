@@ -115,6 +115,8 @@ public abstract class AnySoftKeyboardSuggestions extends AnySoftKeyboardKeyboard
    */
   private boolean mShowSuggestions = false;
   private boolean mAutoComplete;
+  private boolean mLtDiacriticsRestoreEnabled = true;
+  private boolean mLithuanianDictionaryActive = false;
 
   private static void fillSeparatorsSparseArray(
       SparseBooleanArray sparseBooleanArray, char[] chars) {
@@ -152,6 +154,22 @@ public abstract class AnySoftKeyboardSuggestions extends AnySoftKeyboardKeyboard
             .subscribe(
                 aBoolean -> mAllowSuggestionsRestart = aBoolean,
                 GenericOnError.onError("settings_key_allow_suggestions_restart")));
+
+    addDisposable(
+        prefs()
+            .getBoolean(
+                R.string.settings_key_baltboard_lt_diacritics_restore,
+                R.bool.settings_default_true)
+            .asObservable()
+            .subscribe(
+                enabled -> {
+                  mLtDiacriticsRestoreEnabled = enabled;
+                  if (mSuggest != null) {
+                    mSuggest.setLithuanianDiacriticsEnabled(
+                        mLtDiacriticsRestoreEnabled && mLithuanianDictionaryActive);
+                  }
+                },
+                GenericOnError.onError("settings_key_baltboard_lt_diacritics_restore")));
 
     final Observable<Boolean> powerSavingShowSuggestionsObservable =
         Observable.combineLatest(
@@ -995,6 +1013,18 @@ public abstract class AnySoftKeyboardSuggestions extends AnySoftKeyboardKeyboard
         List<DictionaryAddOnAndBuilder> buildersForKeyboard =
             AnyApplication.getExternalDictionaryFactory(this)
                 .getBuildersForKeyboard(currentAlphabetKeyboard);
+        boolean ltActive = "lt".equals(currentAlphabetKeyboard.getDefaultDictionaryLocale());
+        if (!ltActive) {
+          for (DictionaryAddOnAndBuilder builder : buildersForKeyboard) {
+            if ("lt".equals(builder.getLanguage())) {
+              ltActive = true;
+              break;
+            }
+          }
+        }
+        mLithuanianDictionaryActive = ltActive;
+        mSuggest.setLithuanianDiacriticsEnabled(
+            mLtDiacriticsRestoreEnabled && mLithuanianDictionaryActive);
 
         mSuggest.setupSuggestionsForKeyboard(
             buildersForKeyboard, getDictionaryLoadedListener(currentAlphabetKeyboard));

@@ -259,13 +259,16 @@ public class AdvancedLtSettingsActivityTest {
   }
 
   @Test
-  public void aiProviderSpinnerUsesReadableWhiteText() {
+  public void aiProviderSpinnerUsesReadableWhiteTextAndDropdownIndicator() {
     try (ActivityController<AdvancedLtSettingsActivity> controller =
         Robolectric.buildActivity(AdvancedLtSettingsActivity.class).setup()) {
       final AdvancedLtSettingsActivity activity = controller.get();
       activity.findViewById(R.id.advanced_lt_settings_ai).performClick();
-      android.widget.Spinner spinner = findFirstSpinner(activity.findViewById(R.id.advanced_lt_settings_detail));
+      android.widget.Spinner spinner = activity.findViewById(R.id.advanced_lt_ai_provider_spinner);
       Assert.assertNotNull(spinner);
+      View arrow = activity.findViewById(R.id.advanced_lt_ai_provider_arrow);
+      Assert.assertNotNull(arrow);
+      Assert.assertEquals(View.VISIBLE, arrow.getVisibility());
       View selectedView = spinner.getAdapter().getView(0, null, spinner);
       Assert.assertTrue(selectedView instanceof android.widget.TextView);
       Assert.assertEquals(android.graphics.Color.WHITE,
@@ -305,6 +308,105 @@ public class AdvancedLtSettingsActivityTest {
       android.widget.TextView summary =
           (android.widget.TextView) ((LinearLayout) ((LinearLayout) choiceRow).getChildAt(0)).getChildAt(1);
       Assert.assertEquals("Off", summary.getText().toString());
+    }
+  }
+
+  @Test
+  public void materialYouTestInputAiPresetsToolbarAndBackupRowsAreExposedWithExpectedDefaults() {
+    try (ActivityController<AdvancedLtSettingsActivity> controller =
+        Robolectric.buildActivity(AdvancedLtSettingsActivity.class).setup()) {
+      final AdvancedLtSettingsActivity activity = controller.get();
+
+      activity.findViewById(R.id.advanced_lt_settings_themes).performClick();
+      Assert.assertNotNull(activity.findViewById(R.id.advanced_lt_test_input));
+      final SwitchCompat materialYou = activity.findViewById(R.id.advanced_lt_material_you);
+      Assert.assertFalse(materialYou.isChecked());
+      activity.findViewById(R.id.advanced_lt_theme_white).performClick();
+      materialYou.setChecked(true);
+      Assert.assertEquals(
+          AdvancedLtTheme.MATERIAL_YOU_LIGHT,
+          AnyApplication.getKeyboardThemeFactory(activity).getEnabledAddOn().getId());
+
+      activity.findViewById(R.id.advanced_lt_settings_appearance).performClick();
+      Assert.assertNotNull(activity.findViewById(R.id.advanced_lt_test_input));
+      activity.findViewById(R.id.advanced_lt_settings_toolbar).performClick();
+      final SwitchCompat voiceToggle = activity.findViewById(R.id.advanced_lt_toolbar_voice);
+      Assert.assertNotNull(voiceToggle);
+      Assert.assertFalse(voiceToggle.isChecked());
+      final SwitchCompat textEditToggle =
+          activity.findViewById(R.id.advanced_lt_toolbar_text_edit);
+      Assert.assertNotNull(textEditToggle);
+      Assert.assertFalse(textEditToggle.isChecked());
+
+      activity.findViewById(R.id.advanced_lt_settings_ai).performClick();
+      final View translateRow =
+          activity.findViewById(R.id.advanced_lt_settings_translate_languages);
+      Assert.assertNotNull(translateRow);
+      translateRow.performClick();
+      final LinearLayout languageList =
+          activity.findViewById(R.id.advanced_lt_translate_languages_list);
+      Assert.assertNotNull(languageList);
+      int totalBoxes = 0;
+      int checkedBoxes = 0;
+      for (int i = 0; i < languageList.getChildCount(); i++) {
+        if (languageList.getChildAt(i) instanceof CheckBox box) {
+          totalBoxes++;
+          if (box.isChecked()) checkedBoxes++;
+        }
+      }
+      Assert.assertEquals(25, totalBoxes);
+      Assert.assertEquals(5, checkedBoxes);
+      activity.getOnBackPressedDispatcher().onBackPressed();
+      Assert.assertNotNull(activity.findViewById(R.id.advanced_lt_settings_translate_languages));
+
+      activity.findViewById(R.id.advanced_lt_settings_advanced).performClick();
+      Assert.assertNotNull(activity.findViewById(R.id.advanced_lt_backup_export));
+      Assert.assertNotNull(activity.findViewById(R.id.advanced_lt_backup_restore));
+    }
+  }
+
+  @Test
+  @Config(qualifiers = "lt")
+  public void correctionScreenUsesLietuvinimasMovesSplitWordsAndOpensDictionary() {
+    try (ActivityController<AdvancedLtSettingsActivity> controller =
+        Robolectric.buildActivity(AdvancedLtSettingsActivity.class).setup()) {
+      final AdvancedLtSettingsActivity activity = controller.get();
+      activity.findViewById(R.id.advanced_lt_settings_correction).performClick();
+      final View detail = activity.findViewById(R.id.advanced_lt_settings_detail);
+
+      Assert.assertNotNull(findRowWithTitle(detail, "Lietuvinimas"));
+      Assert.assertNull(
+          findRowWithTitle(detail, "Atkurti lietuviškas raides (ą č ę ė į š ų ū ž)"));
+
+      final java.util.List<String> titles = new java.util.ArrayList<>();
+      collectTextViews(detail, titles);
+      final int splitIdx = titles.indexOf("Taisyti sulipusius žodžius");
+      final int dictionarySectionIdx = titles.indexOf("Žodynas");
+      final int viewDictionaryIdx = titles.indexOf("Peržiūrėti žodyną");
+      Assert.assertTrue(splitIdx >= 0);
+      Assert.assertTrue(dictionarySectionIdx > splitIdx);
+      Assert.assertTrue(viewDictionaryIdx > dictionarySectionIdx);
+
+      final View viewDictRow = activity.findViewById(R.id.advanced_lt_settings_user_dictionary);
+      Assert.assertNotNull(viewDictRow);
+      viewDictRow.performClick();
+      Assert.assertNotNull(activity.findViewById(R.id.advanced_lt_user_dictionary_list));
+      Assert.assertNotNull(activity.findViewById(R.id.advanced_lt_user_dictionary_add));
+      Assert.assertNotNull(activity.findViewById(R.id.advanced_lt_user_dictionary_search));
+
+      activity.getOnBackPressedDispatcher().onBackPressed();
+      Assert.assertNotNull(activity.findViewById(R.id.advanced_lt_settings_user_dictionary));
+    }
+  }
+
+  private static void collectTextViews(View view, java.util.List<String> out) {
+    if (view instanceof android.widget.TextView tv) {
+      out.add(tv.getText().toString());
+    }
+    if (view instanceof android.view.ViewGroup group) {
+      for (int i = 0; i < group.getChildCount(); i++) {
+        collectTextViews(group.getChildAt(i), out);
+      }
     }
   }
 

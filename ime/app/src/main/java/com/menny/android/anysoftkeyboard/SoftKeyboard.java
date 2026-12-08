@@ -24,31 +24,43 @@ import android.content.Intent;
 import android.content.res.Configuration;
 import android.graphics.PixelFormat;
 import android.graphics.drawable.Drawable;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.text.TextUtils;
+import android.view.KeyEvent;
 import android.view.View;
 import android.view.Window;
 import android.view.WindowManager;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputConnection;
 import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
 import com.anysoftkeyboard.api.KeyCodes;
+import com.anysoftkeyboard.devicespecific.ClipboardV11;
+import com.anysoftkeyboard.keyboards.CondenseType;
 import com.anysoftkeyboard.keyboards.Keyboard;
 import com.anysoftkeyboard.keyboards.views.AnyKeyboardView;
 import com.anysoftkeyboard.keyboards.views.KeyboardViewContainerView;
 import com.anysoftkeyboard.prefs.DirectBootAwareSharedPreferences;
 import com.anysoftkeyboard.saywhat.PublicNotices;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
+import lt.klaviatura.advanced.AdvancedLtAiPresets;
 import lt.klaviatura.advanced.AdvancedLtClipboardView;
+import lt.klaviatura.advanced.AdvancedLtSearchStripView;
 import lt.klaviatura.advanced.AdvancedLtSettingsActivity;
 import lt.klaviatura.advanced.AdvancedLtSuggestionActions;
+import lt.klaviatura.advanced.AdvancedLtTextEditView;
 import lt.klaviatura.advanced.AdvancedLtTheme;
 import lt.klaviatura.advanced.AdvancedLtToolbarAction;
+import lt.klaviatura.advanced.AdvancedLtTranslateLanguages;
+import lt.klaviatura.advanced.ClipboardContentClassifier;
 import lt.klaviatura.advanced.GeminiClient;
+import lt.klaviatura.advanced.LithuanianDiacritics;
 import lt.klaviatura.advanced.SecretStore;
 
 /*
@@ -76,6 +88,10 @@ public class SoftKeyboard extends PublicNotices {
   private lt.klaviatura.advanced.AdvancedLtRewriteView mRewriteView;
   private long mRewriteGeneration;
   private boolean mAiRequestInFlight;
+  private boolean mActiveAiIsTranslate;
+  @NonNull private String mActiveRewritePresetId = AdvancedLtAiPresets.PRESET_SPELLING;
+  @NonNull private String mActiveTranslateLangCode = "en";
+  @Nullable private TextCapture mActiveAiCapture;
   private long mInputSessionId;
   private final Handler mClipboardHintHandler = new Handler(Looper.getMainLooper());
   private long mConsumedClipboardTimestamp;
@@ -83,6 +99,15 @@ public class SoftKeyboard extends PublicNotices {
   private Drawable mOpaqueWindowBackground;
   private int mOpaqueWindowFormat;
   private final Runnable mRefreshClipboardHint = this::refreshClipboardHint;
+  private enum SearchMode {
+    NONE,
+    CLIPBOARD
+  }
+  private SearchMode mSearchMode = SearchMode.NONE;
+  private final StringBuilder mSearchQuery = new StringBuilder();
+  @Nullable private AdvancedLtSearchStripView mSearchStripView;
+  @Nullable private AdvancedLtTextEditView mTextEditView;
+  private long mLoadedSnippetsVersion = -1L;
 
   @Override
   public void onStartInput(EditorInfo attribute, boolean restarting) {
@@ -114,6 +139,12 @@ public class SoftKeyboard extends PublicNotices {
             this::showAdvancedLtClipboard,
             this::openAdvancedLtSettings,
             () -> onKey(KeyCodes.UNDO, null, 0, null, true));
+    mAdvancedLtToolbar.setExtraActions(
+        () -> onKey(KeyCodes.VOICE_INPUT, null, 0, null, true),
+        () -> onKey(KeyCodes.REDO, null, 0, null, true),
+        this::toggleIncognitoFromToolbar,
+        this::cycleOneHandedFromToolbar);
+    mAdvancedLtToolbar.setTextEditAction(this::showTextEditPanel);
     mAdvancedLtToolbar.setQuickSettingsAction(this::showQuickSettings);
     mAdvancedLtSuggestionActions =
         new AdvancedLtSuggestionActions(
@@ -125,6 +156,8 @@ public class SoftKeyboard extends PublicNotices {
     mClipboardHintHandler.removeCallbacks(mRefreshClipboardHint);
     mInputSessionId++;
     if (mGeminiClient != null) mGeminiClient.close();
+    closeSearchStrip(false);
+    closeTextEditPanel(false);
     closeRewrite(false);
     detachToolbar();
     mTransparentWindow = null;
@@ -220,6 +253,8 @@ public class SoftKeyboard extends PublicNotices {
 
   @Override
   public void onStartInputView(EditorInfo attribute, boolean restarting) {
+    closeSearchStrip(false);
+    closeTextEditPanel(true);
     closeRewrite(true);
     closeAdvancedLtClipboard(true);
     mSuppressSuggestionsForCurrentWord = false;
@@ -229,13 +264,18 @@ public class SoftKeyboard extends PublicNotices {
     if (BuildConfig.TESTING_BUILD) {
       return;
     }
+    final long snippetsVersion = ClipboardV11.getSnippetsVersion(this);
+    if (mLoadedSnippetsVersion != -1L && snippetsVersion != mLoadedSnippetsVersion) {
+      reloadClipboardHistory();
+    }
+    mLoadedSnippetsVersion = snippetsVersion;
     updateGlassBackground();
-    mAdvancedLtToolbar.setAiEnabled(
-        getSharedPreferences(AdvancedLtSettingsActivity.PREFS_NAME, MODE_PRIVATE)
-            .getBoolean(AdvancedLtSettingsActivity.PREF_AI_ENABLED, true));
-    mAdvancedLtToolbar.setTranslateEnabled(
-        getSharedPreferences(AdvancedLtSettingsActivity.PREFS_NAME, MODE_PRIVATE)
-            .getBoolean(AdvancedLtSettingsActivity.PREF_AI_TRANSLATE_ENABLED, false));
+    mAdvancedLtToolbar.setAiLongClickAction(this::showAiPresetsMenu);
+    mAdvancedLtToolbar.applyConfig(this);
+    mAdvancedLtToolbar.setIncognitoActive(getSuggest().isIncognitoMode());
+    mAdvancedLtToolbar.setOneHandedActive(
+        getCondensedMode() == CondenseType.CompactToLeft
+            || getCondensedMode() == CondenseType.CompactToRight);
     getInputViewContainer().setActionsStripVisibility(true);
     refreshClipboardHint();
   }
@@ -261,6 +301,8 @@ public class SoftKeyboard extends PublicNotices {
   public void onFinishInputView(boolean finishingInput) {
     mClipboardHintHandler.removeCallbacks(mRefreshClipboardHint);
     mInputSessionId++;
+    closeSearchStrip(false);
+    closeTextEditPanel(false);
     closeRewrite(false);
     closeAdvancedLtClipboard(false);
     super.onFinishInputView(finishingInput);
@@ -283,6 +325,9 @@ public class SoftKeyboard extends PublicNotices {
     }
 
     abortCorrectionAndResetPredictionState(false);
+    closeSearchStrip(false);
+    closeTextEditPanel(false);
+    closeRewrite(false);
     cleanUpQuickTextKeyboard(false);
     if (!(getInputView() instanceof AnyKeyboardView actualInputView)) return;
 
@@ -314,6 +359,26 @@ public class SoftKeyboard extends PublicNotices {
               @Override
               public void onDelete(@NonNull List<Integer> positions) {
                 deleteClipboardHistoryEntries(positions);
+              }
+
+              @Override
+              public void onSearch() {
+                openClipboardSearch();
+              }
+
+              @Override
+              public void onAddSnippet() {
+                openSnippetEditor(-1, null);
+              }
+
+              @Override
+              public void onEditEntry(int index, @NonNull CharSequence text) {
+                openSnippetEditor(index, text.toString());
+              }
+
+              @Override
+              public void onOpenUrl(@NonNull String url) {
+                openUrlFromClipboard(url);
               }
 
             });
@@ -384,8 +449,20 @@ public class SoftKeyboard extends PublicNotices {
       CharSequence text = clip.getItemAt(0).getText();
       if (TextUtils.isEmpty(text)) return;
       String pasteText = text.toString();
-      mAdvancedLtToolbar.setClipboardHint(pasteText, () -> {
-        if (pasteClipboardText(pasteText)) {
+      final ClipboardContentClassifier.Classification classification =
+          ClipboardContentClassifier.classify(pasteText);
+      final String targetPaste =
+          classification.type == ClipboardContentClassifier.Type.OTP && classification.value != null
+              ? classification.value
+              : pasteText;
+      final String chipText = switch (classification.type) {
+        case OTP -> "🔑 " + targetPaste;
+        case URL -> "🔗 " + pasteText;
+        case EMAIL -> "✉ " + pasteText;
+        default -> pasteText;
+      };
+      mAdvancedLtToolbar.setClipboardHint(chipText, () -> {
+        if (pasteClipboardText(targetPaste)) {
           mConsumedClipboardTimestamp = copiedAt;
           refreshClipboardHint();
         }
@@ -405,7 +482,178 @@ public class SoftKeyboard extends PublicNotices {
   }
 
   @Override
+  protected void switchToQuickTextKeyboard() {
+    closeTextEditPanel(false);
+    closeSearchStrip(false);
+    super.switchToQuickTextKeyboard();
+  }
+
+  private void showTextEditPanel() {
+    final KeyboardViewContainerView container = getInputViewContainer();
+    if (container == null || mTextEditView != null) return;
+    if (!(getInputView() instanceof AnyKeyboardView keyboard)) return;
+
+    closeSearchStrip(false);
+    closeTextEditPanel(false);
+    closeRewrite(false);
+    closeAdvancedLtClipboard(false);
+    cleanUpQuickTextKeyboard(false);
+    abortCorrectionAndResetPredictionState(false);
+    keyboard.resetInputView();
+
+    mTextEditView =
+        new AdvancedLtTextEditView(
+            this,
+            new AdvancedLtTextEditView.Listener() {
+              @Override
+              public void onClose() {
+                closeTextEditPanel(true);
+              }
+
+              @Override
+              public void onMove(int keyEventCode, boolean selecting) {
+                abortCorrectionAndResetPredictionState(false);
+                sendDownUpKeyEvents(keyEventCode, selecting ? KeyEvent.META_SHIFT_ON : 0);
+              }
+
+              @Override
+              public void onSelectAll() {
+                onKey(KeyCodes.CLIPBOARD_SELECT_ALL, null, 0, null, true);
+              }
+
+              @Override
+              public void onCopy() {
+                onKey(KeyCodes.CLIPBOARD_COPY, null, 0, null, true);
+              }
+
+              @Override
+              public void onCut() {
+                onKey(KeyCodes.CLIPBOARD_CUT, null, 0, null, true);
+              }
+
+              @Override
+              public void onPaste() {
+                onKey(KeyCodes.CLIPBOARD_PASTE, null, 0, null, true);
+              }
+
+              @Override
+              public void onBackspace() {
+                onKey(KeyCodes.DELETE, null, 0, null, true);
+              }
+
+              @Override
+              public void onForwardDelete() {
+                onKey(KeyCodes.FORWARD_DELETE, null, 0, null, true);
+              }
+
+              @Override
+              public void onUndo() {
+                onKey(KeyCodes.UNDO, null, 0, null, true);
+              }
+
+              @Override
+              public void onRedo() {
+                onKey(KeyCodes.REDO, null, 0, null, true);
+              }
+            });
+    container.addView(
+        mTextEditView,
+        new android.view.ViewGroup.LayoutParams(
+            android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+            Math.max(container.getHeight(), keyboard.getHeight())));
+    keyboard.setVisibility(View.GONE);
+    container.setActionsStripVisibility(false);
+    updateBackCallbackState();
+  }
+
+  private boolean closeTextEditPanel(boolean reshowStandardKeyboard) {
+    final KeyboardViewContainerView container = getInputViewContainer();
+    if (container == null || mTextEditView == null) return false;
+    if (reshowStandardKeyboard && getInputView() != null) {
+      ((View) getInputView()).setVisibility(View.VISIBLE);
+    }
+    container.removeView(mTextEditView);
+    mTextEditView = null;
+    if (reshowStandardKeyboard) container.setActionsStripVisibility(true);
+    updateBackCallbackState();
+    return true;
+  }
+
+  private void openClipboardSearch() {
+    openSearchStrip(SearchMode.CLIPBOARD);
+  }
+
+  private void openSearchStrip(@NonNull SearchMode mode) {
+    final KeyboardViewContainerView container = getInputViewContainer();
+    if (container == null || !(getInputView() instanceof View keyboardView)) return;
+    closeSearchStrip(false);
+    closeTextEditPanel(false);
+    closeRewrite(false);
+    closeAdvancedLtClipboard(false);
+    cleanUpQuickTextKeyboard(false);
+    abortCorrectionAndResetPredictionState(false);
+
+    keyboardView.setVisibility(View.VISIBLE);
+    mSearchMode = mode;
+    mSearchQuery.setLength(0);
+    mSearchStripView =
+        new AdvancedLtSearchStripView(
+            this,
+            () -> closeSearchStrip(true),
+            () -> {
+              mSearchQuery.setLength(0);
+              refreshSearchStrip();
+            });
+    container.addView(mSearchStripView, 0);
+    container.setActionsStripVisibility(false);
+    refreshSearchStrip();
+    updateBackCallbackState();
+  }
+
+  private boolean closeSearchStrip(boolean reshowStrip) {
+    final KeyboardViewContainerView container = getInputViewContainer();
+    if (mSearchMode == SearchMode.NONE && mSearchStripView == null) return false;
+    mSearchMode = SearchMode.NONE;
+    mSearchQuery.setLength(0);
+    if (container != null && mSearchStripView != null) {
+      container.removeView(mSearchStripView);
+    }
+    mSearchStripView = null;
+    if (container != null && reshowStrip) {
+      container.setActionsStripVisibility(true);
+    }
+    updateBackCallbackState();
+    return true;
+  }
+
+  private void refreshSearchStrip() {
+    if (mSearchStripView == null || mSearchMode == SearchMode.NONE) return;
+    final String query = mSearchQuery.toString();
+    final boolean lt = AdvancedLtTheme.isLithuanian(this);
+    if (mSearchMode == SearchMode.CLIPBOARD) {
+      mSearchStripView.setQuery(query, lt ? "Ieškoti iškarpinėje…" : "Search clipboard…");
+      final String folded = LithuanianDiacritics.foldString(query).trim();
+      final List<String> matches = new ArrayList<>();
+      for (CharSequence entry : getClipboardHistoryEntries()) {
+        final String str = entry.toString();
+        if (folded.isEmpty() || LithuanianDiacritics.foldString(str).contains(folded)) {
+          matches.add(str);
+        }
+      }
+      mSearchStripView.setClipboardResults(
+          matches,
+          lt ? "Įrašų nerasta" : "No matching clips",
+          text -> {
+            pasteClipboardText(text);
+            closeSearchStrip(true);
+          });
+    }
+  }
+
+  @Override
   protected boolean handleCloseRequest() {
+    if (mSearchMode != SearchMode.NONE) { closeSearchStrip(true); return true; }
+    if (mTextEditView != null) { closeTextEditPanel(true); return true; }
     if (mRewriteView != null) { closeRewrite(true); return true; }
     if (mAdvancedLtClipboardView != null) {
       if (mAdvancedLtClipboardView.handleBack()) return true;
@@ -416,7 +664,11 @@ public class SoftKeyboard extends PublicNotices {
 
   @Override
   protected boolean hasStuffToClose() {
-    return mRewriteView != null || mAdvancedLtClipboardView != null || super.hasStuffToClose();
+    return mSearchMode != SearchMode.NONE
+        || mTextEditView != null
+        || mRewriteView != null
+        || mAdvancedLtClipboardView != null
+        || super.hasStuffToClose();
   }
 
   @Override
@@ -426,6 +678,42 @@ public class SoftKeyboard extends PublicNotices {
       int multiTapIndex,
       int[] nearByKeyCodes,
       boolean fromUI) {
+    if (mSearchMode != SearchMode.NONE) {
+      if (primaryCode == KeyCodes.CANCEL || primaryCode == KeyCodes.ENTER) {
+        closeSearchStrip(true);
+        return;
+      }
+      if (primaryCode == KeyCodes.DELETE) {
+        if (mSearchQuery.length() > 0) {
+          mSearchQuery.deleteCharAt(mSearchQuery.length() - 1);
+          refreshSearchStrip();
+        }
+        return;
+      }
+      if (primaryCode == KeyCodes.DELETE_WORD) {
+        if (mSearchQuery.length() > 0) {
+          mSearchQuery.setLength(0);
+          refreshSearchStrip();
+        }
+        return;
+      }
+      if (primaryCode == KeyCodes.SHIFT
+          || primaryCode == KeyCodes.SHIFT_LOCK
+          || primaryCode == KeyCodes.MODE_ALPHABET
+          || primaryCode == KeyCodes.MODE_SYMBOLS
+          || primaryCode == KeyCodes.KEYBOARD_CYCLE
+          || primaryCode == KeyCodes.KEYBOARD_REVERSE_CYCLE
+          || primaryCode == KeyCodes.KEYBOARD_MODE_CHANGE) {
+        super.onKey(primaryCode, key, multiTapIndex, nearByKeyCodes, fromUI);
+        return;
+      }
+      if (primaryCode > 0 && !Character.isISOControl(primaryCode)) {
+        mSearchQuery.appendCodePoint(primaryCode);
+        refreshSearchStrip();
+        return;
+      }
+      return;
+    }
     if (mSuppressSuggestionsForCurrentWord) {
       if (mSawWordBoundaryAfterSuppression
           && primaryCode > 0
@@ -443,6 +731,8 @@ public class SoftKeyboard extends PublicNotices {
   protected void onThemeChanged(@NonNull com.anysoftkeyboard.theme.KeyboardTheme theme) {
     super.onThemeChanged(theme);
     if (!BuildConfig.TESTING_BUILD) updateGlassBackground();
+    if (mSearchStripView != null) mSearchStripView.refreshTheme();
+    if (mTextEditView != null) mTextEditView.refreshTheme();
     if (mAdvancedLtClipboardView != null) mAdvancedLtClipboardView.refreshTheme();
     if (mRewriteView != null) mRewriteView.refreshTheme();
   }
@@ -503,7 +793,10 @@ public class SoftKeyboard extends PublicNotices {
     if (BuildConfig.TESTING_BUILD) return super.shouldShowActionsStrip();
     // A restarted editor can disable predictions without reopening the input view.
     // Baltboard's tools are still useful in password, number and no-suggestions fields.
-    return mRewriteView == null && mAdvancedLtClipboardView == null;
+    return mSearchMode == SearchMode.NONE
+        && mTextEditView == null
+        && mRewriteView == null
+        && mAdvancedLtClipboardView == null;
   }
 
   private void hideCurrentWordSuggestions() {
@@ -560,20 +853,132 @@ public class SoftKeyboard extends PublicNotices {
         new Intent(this, AdvancedLtSettingsActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
   }
 
+  private void openSnippetEditor(int historyIndex, @Nullable String initialText) {
+    hideWindow();
+    final Intent intent =
+        new Intent(this, AdvancedLtSettingsActivity.class)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            .putExtra(
+                AdvancedLtSettingsActivity.EXTRA_SCREEN,
+                AdvancedLtSettingsActivity.SCREEN_SNIPPETS)
+            .putExtra(AdvancedLtSettingsActivity.EXTRA_EDIT_CLIP_INDEX, historyIndex);
+    if (initialText != null) {
+      intent.putExtra(AdvancedLtSettingsActivity.EXTRA_EDIT_CLIP_TEXT, initialText);
+    }
+    startActivity(intent);
+  }
+
+  private void openUrlFromClipboard(@NonNull String url) {
+    try {
+      hideWindow();
+      startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+    } catch (Exception ignored) {
+      pasteClipboardText(url);
+    }
+  }
+
+  private void toggleIncognitoFromToolbar() {
+    final boolean next = !getSuggest().isIncognitoMode();
+    setIncognito(next, true);
+    if (mAdvancedLtToolbar != null) mAdvancedLtToolbar.setIncognitoActive(next);
+    showToastMessage(
+        checkText(
+            next ? "Privatus režimas įjungtas" : "Privatus režimas išjungtas",
+            next ? "Incognito mode enabled" : "Incognito mode disabled"),
+        true);
+  }
+
+  private void cycleOneHandedFromToolbar() {
+    final CondenseType next =
+        switch (getCondensedMode()) {
+          case CompactToRight -> CondenseType.CompactToLeft;
+          case CompactToLeft -> CondenseType.None;
+          default -> CondenseType.CompactToRight;
+        };
+    applyOneHandedChoice(next);
+  }
+
+  private void applyOneHandedChoice(@NonNull CondenseType mode) {
+    final var preferences = DirectBootAwareSharedPreferences.create(this);
+    final String value =
+        switch (mode) {
+          case CompactToLeft -> "compact_left";
+          case CompactToRight -> "compact_right";
+          default -> "none";
+        };
+    preferences
+        .edit()
+        .putString(getString(R.string.settings_key_default_split_state_portrait), value)
+        .apply();
+    setCondensedMode(mode);
+    if (mAdvancedLtToolbar != null) {
+      mAdvancedLtToolbar.setOneHandedActive(
+          mode == CondenseType.CompactToLeft || mode == CondenseType.CompactToRight);
+    }
+  }
+
   private boolean showQuickSettings(View anchor) {
     final var preferences = DirectBootAwareSharedPreferences.create(this);
-    final String key = getString(R.string.settings_key_baltboard_split_wide_keyboard);
+    final String splitKey = getString(R.string.settings_key_baltboard_split_wide_keyboard);
+    final CondenseType currentCondensed = getCondensedMode();
     final var popup = new android.widget.PopupMenu(anchor.getContext(), anchor);
     popup.getMenu().add(R.string.advanced_lt_quick_settings).setEnabled(false);
-    popup.getMenu().add(R.string.advanced_lt_quick_split_keyboard)
-        .setCheckable(true).setChecked(preferences.getBoolean(key, false));
+    final int ID_SPLIT = 1;
+    final int ID_LEFT = 2;
+    final int ID_RIGHT = 3;
+    popup.getMenu().add(0, ID_SPLIT, 0, R.string.advanced_lt_quick_split_keyboard)
+        .setCheckable(true).setChecked(preferences.getBoolean(splitKey, false));
+    popup.getMenu().add(0, ID_LEFT, 1, R.string.advanced_lt_quick_one_handed_left)
+        .setCheckable(true).setChecked(currentCondensed == CondenseType.CompactToLeft);
+    popup.getMenu().add(0, ID_RIGHT, 2, R.string.advanced_lt_quick_one_handed_right)
+        .setCheckable(true).setChecked(currentCondensed == CondenseType.CompactToRight);
     popup.setOnMenuItemClickListener(item -> {
-      if (!item.isCheckable()) return false;
-      final boolean split = !item.isChecked();
-      preferences.edit().putBoolean(key, split).apply();
-      item.setChecked(split);
-      updateKeyboardGeometry();
-      return true;
+      switch (item.getItemId()) {
+        case ID_SPLIT -> {
+          final boolean split = !item.isChecked();
+          preferences.edit().putBoolean(splitKey, split).apply();
+          item.setChecked(split);
+          updateKeyboardGeometry();
+          return true;
+        }
+        case ID_LEFT -> {
+          applyOneHandedChoice(
+              getCondensedMode() == CondenseType.CompactToLeft
+                  ? CondenseType.None
+                  : CondenseType.CompactToLeft);
+          return true;
+        }
+        case ID_RIGHT -> {
+          applyOneHandedChoice(
+              getCondensedMode() == CondenseType.CompactToRight
+                  ? CondenseType.None
+                  : CondenseType.CompactToRight);
+          return true;
+        }
+        default -> {
+          return false;
+        }
+      }
+    });
+    popup.show();
+    return true;
+  }
+
+  private boolean showAiPresetsMenu(View anchor) {
+    final List<AdvancedLtAiPresets.Preset> presets = AdvancedLtAiPresets.getSelectedPresets(this);
+    if (presets.isEmpty()) return false;
+    final boolean lt = AdvancedLtTheme.isLithuanian(this);
+    final var popup = new android.widget.PopupMenu(anchor.getContext(), anchor);
+    for (int i = 0; i < presets.size(); i++) {
+      popup.getMenu().add(0, i, i, presets.get(i).label(lt));
+    }
+    popup.setOnMenuItemClickListener(item -> {
+      final int idx = item.getItemId();
+      if (idx >= 0 && idx < presets.size()) {
+        startAiRewriteWithPreset(presets.get(idx).id);
+        return true;
+      }
+      return false;
     });
     popup.show();
     return true;
@@ -586,6 +991,7 @@ public class SoftKeyboard extends PublicNotices {
   private void closeRewrite(boolean reshow) {
     mRewriteGeneration++;
     mAiRequestInFlight = false;
+    mActiveAiCapture = null;
     if (mGeminiClient != null) mGeminiClient.cancel();
     if (mRewriteView == null) return;
     KeyboardViewContainerView container = getInputViewContainer();
@@ -605,56 +1011,211 @@ public class SoftKeyboard extends PublicNotices {
   }
 
   private void startAiTextAction(boolean translate) {
+    if (translate) {
+      startAiTranslateWithLanguage(AdvancedLtTranslateLanguages.getDefaultLanguage(this).code);
+    } else {
+      startAiRewriteWithPreset(AdvancedLtAiPresets.PRESET_SPELLING);
+    }
+  }
+
+  private void startAiRewriteWithPreset(@NonNull String presetId) {
     if (!getSharedPreferences(AdvancedLtSettingsActivity.PREFS_NAME, MODE_PRIVATE)
-        .getBoolean(translate ? AdvancedLtSettingsActivity.PREF_AI_TRANSLATE_ENABLED
-            : AdvancedLtSettingsActivity.PREF_AI_ENABLED, !translate)) return;
-    EditorInfo editor = getCurrentInputEditorInfo();
-    if (isTextPassword(editor) || isNumberPassword(editor) || getSuggest().isIncognitoMode()) {
-      showToastMessage(checkText("Šiame lauke AI tikrinimas išjungtas.", "AI checking is disabled in this field."), true);
+        .getBoolean(AdvancedLtSettingsActivity.PREF_AI_ENABLED, true)) {
       return;
     }
-    if (mAiRequestInFlight) return;
+    if (!canRunAiInCurrentEditor() || mAiRequestInFlight) return;
+    AdvancedLtAiPresets.Preset preset = AdvancedLtAiPresets.findById(presetId);
+    if (preset == null) preset = AdvancedLtAiPresets.ALL.get(0);
+    mActiveAiIsTranslate = false;
+    mActiveRewritePresetId = preset.id;
+    openOrReuseRewritePanel(false, preset.label(AdvancedLtTheme.isLithuanian(this)));
+    startCaptureAndRunAi();
+  }
+
+  private void startAiTranslateWithLanguage(@NonNull String langCode) {
+    if (!getSharedPreferences(AdvancedLtSettingsActivity.PREFS_NAME, MODE_PRIVATE)
+        .getBoolean(AdvancedLtSettingsActivity.PREF_AI_TRANSLATE_ENABLED, false)) {
+      return;
+    }
+    if (!canRunAiInCurrentEditor() || mAiRequestInFlight) return;
+    AdvancedLtTranslateLanguages.Language lang = AdvancedLtTranslateLanguages.findByCode(langCode);
+    if (lang == null) lang = AdvancedLtTranslateLanguages.getDefaultLanguage(this);
+    mActiveAiIsTranslate = true;
+    mActiveTranslateLangCode = lang.code;
+    openOrReuseRewritePanel(true, lang.headerTitle(AdvancedLtTheme.isLithuanian(this)));
+    startCaptureAndRunAi();
+  }
+
+  private boolean canRunAiInCurrentEditor() {
+    EditorInfo editor = getCurrentInputEditorInfo();
+    if (isTextPassword(editor) || isNumberPassword(editor) || getSuggest().isIncognitoMode()) {
+      showToastMessage(
+          checkText(
+              "Šiame lauke AI tikrinimas išjungtas.", "AI checking is disabled in this field."),
+          true);
+      return false;
+    }
+    return true;
+  }
+
+  private void openOrReuseRewritePanel(boolean translate, @NonNull String initialTitle) {
     if (mRewriteView == null) {
       KeyboardViewContainerView container = getInputViewContainer();
       if (container == null || !(getInputView() instanceof AnyKeyboardView keyboard)) return;
+      closeSearchStrip(false);
+      closeTextEditPanel(false);
       closeAdvancedLtClipboard(false);
       cleanUpQuickTextKeyboard(false);
       abortCorrectionAndResetPredictionState(false);
       keyboard.resetInputView();
-      mRewriteView = new lt.klaviatura.advanced.AdvancedLtRewriteView(this, () -> closeRewrite(true), translate);
-      container.addView(mRewriteView, new android.view.ViewGroup.LayoutParams(
-          android.view.ViewGroup.LayoutParams.MATCH_PARENT, Math.max(container.getHeight(), keyboard.getHeight())));
+      mRewriteView =
+          new lt.klaviatura.advanced.AdvancedLtRewriteView(
+              this, () -> closeRewrite(true), translate, initialTitle);
+      container.addView(
+          mRewriteView,
+          new android.view.ViewGroup.LayoutParams(
+              android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+              Math.max(container.getHeight(), keyboard.getHeight())));
       keyboard.setVisibility(View.GONE);
       container.setActionsStripVisibility(false);
       updateBackCallbackState();
     }
+    configureRewritePanelOptions(mRewriteView, translate);
+  }
+
+  private void configureRewritePanelOptions(
+      @Nullable lt.klaviatura.advanced.AdvancedLtRewriteView panel, boolean translate) {
+    if (panel == null) return;
+    final boolean lt = AdvancedLtTheme.isLithuanian(this);
+    final List<lt.klaviatura.advanced.AdvancedLtRewriteView.ModeOption> options =
+        new ArrayList<>();
+    if (!translate) {
+      for (AdvancedLtAiPresets.Preset preset : AdvancedLtAiPresets.getSelectedPresets(this)) {
+        options.add(
+            new lt.klaviatura.advanced.AdvancedLtRewriteView.ModeOption(
+                preset.id, preset.label(lt), preset.label(lt)));
+      }
+      panel.setModeOptions(options, mActiveRewritePresetId, this::switchRewritePreset);
+    } else {
+      for (AdvancedLtTranslateLanguages.Language lang :
+          AdvancedLtTranslateLanguages.getSelectedLanguages(this)) {
+        options.add(
+            new lt.klaviatura.advanced.AdvancedLtRewriteView.ModeOption(
+                lang.code, lang.name(lt), lang.headerTitle(lt)));
+      }
+      panel.setModeOptions(options, mActiveTranslateLangCode, this::switchTranslateLanguage);
+    }
+  }
+
+  private void switchRewritePreset(@NonNull String presetId) {
+    mRewriteGeneration++;
+    mAiRequestInFlight = false;
+    if (mGeminiClient != null) mGeminiClient.cancel();
+    mActiveAiIsTranslate = false;
+    mActiveRewritePresetId = presetId;
+    if (mRewriteView == null) return;
+    rerunWithCapturedOrFreshText(mRewriteView);
+  }
+
+  private void switchTranslateLanguage(@NonNull String langCode) {
+    mRewriteGeneration++;
+    mAiRequestInFlight = false;
+    if (mGeminiClient != null) mGeminiClient.cancel();
+    mActiveAiIsTranslate = true;
+    mActiveTranslateLangCode = langCode;
+    if (mRewriteView == null) return;
+    rerunWithCapturedOrFreshText(mRewriteView);
+  }
+
+  private void rerunWithCapturedOrFreshText(
+      @NonNull lt.klaviatura.advanced.AdvancedLtRewriteView panel) {
+    final TextCapture capture =
+        mActiveAiCapture != null && mActiveAiCapture.sessionId == mInputSessionId
+            ? mActiveAiCapture
+            : captureText();
+    if (capture == null) {
+      panel.message(
+          checkText(
+              "Nėra teksto arba programa jo nepateikia. Pasirinkite tekstą (iki 10 000 ženklų).",
+              "No text is available, or the app did not provide it. Select the text (up to 10,000 characters)."));
+      return;
+    }
+    mActiveAiCapture = capture;
+    runActiveAiRequest(panel, capture);
+  }
+
+  private void startCaptureAndRunAi() {
     final lt.klaviatura.advanced.AdvancedLtRewriteView panel = mRewriteView;
-    android.content.SharedPreferences prefs = getSharedPreferences(AdvancedLtSettingsActivity.PREFS_NAME, MODE_PRIVATE);
+    if (panel == null) return;
+    final android.content.SharedPreferences prefs =
+        getSharedPreferences(AdvancedLtSettingsActivity.PREFS_NAME, MODE_PRIVATE);
     final String provider = prefs.getString(AdvancedLtSettingsActivity.PREF_PROVIDER, "gemini");
     final String key = new SecretStore(this, provider).get();
     if (TextUtils.isEmpty(key)) {
-      panel.message(checkText("Įveskite pasirinkto tiekėjo API raktą nustatymuose.", "Enter the selected provider's API key in settings."));
+      panel.message(
+          checkText(
+              "Įveskite pasirinkto tiekėjo API raktą nustatymuose.",
+              "Enter the selected provider's API key in settings."));
       return;
     }
     final TextCapture capture = captureText();
     if (capture == null) {
-      panel.message(checkText("Nėra teksto arba programa jo nepateikia. Pasirinkite tekstą (iki 10 000 ženklų).",
-          "No text is available, or the app did not provide it. Select the text (up to 10,000 characters)."));
+      panel.message(
+          checkText(
+              "Nėra teksto arba programa jo nepateikia. Pasirinkite tekstą (iki 10 000 ženklų).",
+              "No text is available, or the app did not provide it. Select the text (up to 10,000 characters)."));
+      return;
+    }
+    mActiveAiCapture = capture;
+    runActiveAiRequest(panel, capture);
+  }
+
+  private void runActiveAiRequest(
+      @NonNull lt.klaviatura.advanced.AdvancedLtRewriteView panel, @NonNull TextCapture capture) {
+    final android.content.SharedPreferences prefs =
+        getSharedPreferences(AdvancedLtSettingsActivity.PREFS_NAME, MODE_PRIVATE);
+    final String provider = prefs.getString(AdvancedLtSettingsActivity.PREF_PROVIDER, "gemini");
+    final String key = new SecretStore(this, provider).get();
+    if (TextUtils.isEmpty(key)) {
+      panel.message(
+          checkText(
+              "Įveskite pasirinkto tiekėjo API raktą nustatymuose.",
+              "Enter the selected provider's API key in settings."));
       return;
     }
     final long generation = ++mRewriteGeneration;
-    String locale = getCurrentAlphabetKeyboard() == null ? "" : getCurrentAlphabetKeyboard().getDefaultDictionaryLocale();
+    final String locale =
+        getCurrentAlphabetKeyboard() == null
+            ? ""
+            : getCurrentAlphabetKeyboard().getDefaultDictionaryLocale();
     mAiRequestInFlight = true;
     panel.loading();
-    String instructions = prefs.getString(
-        translate ? AdvancedLtSettingsActivity.PREF_TRANSLATE_PROMPT : AdvancedLtSettingsActivity.PREF_PROMPT,
-        translate ? GeminiClient.DEFAULT_TRANSLATE_PROMPT : GeminiClient.DEFAULT_PROMPT);
-    if (instructions == null || instructions.isBlank()) {
-      instructions = translate ? GeminiClient.DEFAULT_TRANSLATE_PROMPT : GeminiClient.DEFAULT_PROMPT;
+    final String instructions;
+    if (mActiveAiIsTranslate) {
+      AdvancedLtTranslateLanguages.Language lang =
+          AdvancedLtTranslateLanguages.findByCode(mActiveTranslateLangCode);
+      if (lang == null) lang = AdvancedLtTranslateLanguages.getDefaultLanguage(this);
+      instructions =
+          AdvancedLtTranslateLanguages.buildPrompt(
+              lang, prefs.getString(AdvancedLtSettingsActivity.PREF_TRANSLATE_PROMPT, null));
+    } else if (AdvancedLtAiPresets.PRESET_SPELLING.equals(mActiveRewritePresetId)) {
+      final String savedPrompt =
+          prefs.getString(AdvancedLtSettingsActivity.PREF_PROMPT, GeminiClient.DEFAULT_PROMPT);
+      instructions =
+          savedPrompt == null || savedPrompt.isBlank() ? GeminiClient.DEFAULT_PROMPT : savedPrompt;
+    } else {
+      final AdvancedLtAiPresets.Preset preset =
+          AdvancedLtAiPresets.findById(mActiveRewritePresetId);
+      instructions = preset != null ? preset.prompt : GeminiClient.DEFAULT_PROMPT;
     }
-    if (translate) instructions = "Task: translate the supplied text into English.\n" + instructions;
-    mGeminiClient.correct(capture.text, locale == null ? "" : locale, key,
-        prefs.getString(AdvancedLtSettingsActivity.modelPreference(provider), "gemini".equals(provider) ? AdvancedLtSettingsActivity.DEFAULT_MODEL : ""),
+    final boolean translate = mActiveAiIsTranslate;
+    mGeminiClient.correct(
+        capture.text,
+        locale == null ? "" : locale,
+        key,
+        prefs.getString(
+            AdvancedLtSettingsActivity.modelPreference(provider),
+            "gemini".equals(provider) ? AdvancedLtSettingsActivity.DEFAULT_MODEL : ""),
         instructions,
         provider,
         result -> onAiTextResult(translate, generation, panel, capture, result));
@@ -677,22 +1238,31 @@ public class SoftKeyboard extends PublicNotices {
       return;
     }
     if (!result.isSuccess()) {
-      panel.error((translate ? checkText("Negaliu išversti šio teksto. ", "Could not translate this text. ")
-          : checkText("Negaliu pataisyti šio teksto. ", "Could not correct this text. ")) + result.error,
-          () -> startAiTextAction(translate));
+      panel.error(
+          (translate
+                  ? checkText("Negaliu išversti šio teksto. ", "Could not translate this text. ")
+                  : checkText("Negaliu pataisyti šio teksto. ", "Could not correct this text. "))
+              + result.error,
+          () -> runActiveAiRequest(panel, capture));
     } else if (capture.text.equals(result.text)) {
-      panel.message(translate ? checkText("Tekstas jau tinkamas anglų kalba.", "The text is already suitable English.")
-          : checkText("Klaidų neradau.", "No errors found."));
+      panel.message(
+          translate
+              ? checkText("Tekstas jau tinkamas.", "The text looks good.")
+              : checkText("Klaidų neradau.", "No errors found."));
     } else {
-      panel.result(result.text, () -> {
-        ClipboardManager clipboard = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
-        if (clipboard != null) {
-          clipboard.setPrimaryClip(ClipData.newPlainText("Corrected text", result.text));
-          showToastMessage(checkText("Nukopijuota", "Copied"), true);
-        }
-      }, () -> {
-        if (replaceCapturedText(capture, result.text)) closeRewrite(true);
-      });
+      panel.result(
+          capture.text,
+          result.text,
+          () -> {
+            ClipboardManager clipboard = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+            if (clipboard != null) {
+              clipboard.setPrimaryClip(ClipData.newPlainText("Corrected text", result.text));
+              showToastMessage(checkText("Nukopijuota", "Copied"), true);
+            }
+          },
+          () -> {
+            if (replaceCapturedText(capture, result.text)) closeRewrite(true);
+          });
     }
   }
 

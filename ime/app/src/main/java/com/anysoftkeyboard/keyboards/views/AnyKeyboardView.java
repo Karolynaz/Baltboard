@@ -68,6 +68,13 @@ public class AnyKeyboardView extends AnyKeyboardViewWithExtraDraw
   private Keyboard.Key mExtensionKey;
   private Keyboard.Key mUtilityKey;
   private final List<Keyboard.Key> mSpaceBarKeys = new ArrayList<>(2);
+  private final List<Keyboard.Key> mBackspaceKeys = new ArrayList<>(2);
+  private boolean mBackspaceSwipeDeleteEnabled = true;
+  private boolean mBackspaceSwipeCandidate = false;
+  private boolean mBackspaceSwipeActive = false;
+  private float mBackspaceDragStartX;
+  private float mBackspaceDragStartY;
+  private float mBackspaceLastStepX;
   private boolean mIsFirstDownEventInsideSpaceBar = false;
   private Animation mInAnimation;
   // List of motion events for tracking gesture typing
@@ -127,6 +134,15 @@ public class AnyKeyboardView extends AnyKeyboardViewWithExtraDraw
             .subscribe(
                 sticky -> mIsStickyExtensionKeyboard = sticky,
                 GenericOnError.onError("settings_key_is_sticky_extesion_keyboard")));
+    mDisposables.add(
+        AnyApplication.prefs(context)
+            .getBoolean(
+                R.string.settings_key_baltboard_backspace_swipe_delete,
+                R.bool.settings_default_true)
+            .asObservable()
+            .subscribe(
+                enabled -> mBackspaceSwipeDeleteEnabled = enabled,
+                GenericOnError.onError("settings_key_baltboard_backspace_swipe_delete")));
   }
 
   @Override
@@ -194,12 +210,16 @@ public class AnyKeyboardView extends AnyKeyboardViewWithExtraDraw
     super.setKeyboard(newKeyboard, verticalCorrection);
     setProximityCorrectionEnabled(true);
 
-    // looking for the space-bar, so I'll be able to detect swipes starting
-    // at it
+    // looking for the space-bar and backspace keys, so I'll be able to detect swipes starting
+    // at them
     mSpaceBarKeys.clear();
+    mBackspaceKeys.clear();
     for (Keyboard.Key aKey : newKeyboard.getKeys()) {
-      if (aKey.getPrimaryCode() == KeyCodes.SPACE) {
+      final int primaryCode = aKey.getPrimaryCode();
+      if (primaryCode == KeyCodes.SPACE) {
         mSpaceBarKeys.add(aKey);
+      } else if (primaryCode == KeyCodes.DELETE) {
+        mBackspaceKeys.add(aKey);
       }
     }
 
@@ -239,6 +259,65 @@ public class AnyKeyboardView extends AnyKeyboardViewWithExtraDraw
     }
 
     final int action = me.getActionMasked();
+
+    if (action == MotionEvent.ACTION_DOWN) {
+      mBackspaceSwipeCandidate = false;
+      mBackspaceSwipeActive = false;
+      if (mBackspaceSwipeDeleteEnabled && !mMiniKeyboardPopup.isShowing()) {
+        final int touchX = (int) me.getX() - getPaddingLeft();
+        final int touchY = (int) me.getY() - getPaddingTop();
+        for (Keyboard.Key backspace : mBackspaceKeys) {
+          if (backspace.isInside(touchX, touchY)) {
+            mBackspaceSwipeCandidate = true;
+            mBackspaceDragStartX = me.getX();
+            mBackspaceDragStartY = me.getY();
+            mBackspaceLastStepX = me.getX();
+            break;
+          }
+        }
+      }
+    } else if (action == MotionEvent.ACTION_MOVE && mBackspaceSwipeCandidate) {
+      final float density = getResources().getDisplayMetrics().density;
+      final float dx = me.getX() - mBackspaceDragStartX;
+      final float dy = me.getY() - mBackspaceDragStartY;
+      if (!mBackspaceSwipeActive) {
+        if (dx <= -24f * density && Math.abs(dx) > Math.abs(dy)) {
+          mBackspaceSwipeActive = true;
+          mBackspaceLastStepX = me.getX();
+          mKeyPressTimingHandler.cancelAllMessages();
+          dismissAllKeyPreviews();
+          MotionEvent cancel =
+              MotionEvent.obtain(
+                  me.getDownTime(),
+                  me.getEventTime(),
+                  MotionEvent.ACTION_CANCEL,
+                  me.getX(),
+                  me.getY(),
+                  0);
+          super.onTouchEvent(cancel);
+          mGestureDetector.onTouchEvent(cancel);
+          cancel.recycle();
+          mKeyboardActionListener.onKey(
+              KeyCodes.DELETE_WORD, null, 0, new int[] {KeyCodes.DELETE_WORD}, true);
+          return true;
+        }
+      } else {
+        if (mBackspaceLastStepX - me.getX() >= 36f * density) {
+          mBackspaceLastStepX = me.getX();
+          mKeyboardActionListener.onKey(
+              KeyCodes.DELETE_WORD, null, 0, new int[] {KeyCodes.DELETE_WORD}, true);
+        }
+        return true;
+      }
+    } else if ((action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL)
+        && mBackspaceSwipeCandidate) {
+      final boolean wasActive = mBackspaceSwipeActive;
+      mBackspaceSwipeCandidate = false;
+      mBackspaceSwipeActive = false;
+      if (wasActive) {
+        return true;
+      }
+    }
 
     PointerTracker pointerTracker = getPointerTracker(me);
     mGestureTypingPathShouldBeDrawn = pointerTracker.isInGestureTyping();

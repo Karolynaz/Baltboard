@@ -2,7 +2,7 @@
 
 Moderni lietuvių ir anglų klaviatūra Android telefonui, sukurta remiantis [AnySoftKeyboard](https://github.com/AnySoftKeyboard/AnySoftKeyboard).
 
-[Atsisiųsti APK](https://github.com/Karolynaz/Baltboard/releases/download/v2.0.58/Baltboard-v2.0.58.apk) · [Leidimai](https://github.com/Karolynaz/Baltboard/releases) · [English](../README.md)
+[Atsisiųsti APK](https://github.com/Karolynaz/Baltboard/releases/download/v2.0.60/Baltboard-v2.0.60.apk) · [Leidimai](https://github.com/Karolynaz/Baltboard/releases) · [English](../README.md)
 
 ## Galimybės
 
@@ -23,7 +23,7 @@ Nuostatų kalba priklauso nuo **Android sistemos kalbos**, ne nuo to, ar šiuo m
 
 Reikia **Android 6.0 arba naujesnės versijos**.
 
-1. Atsisiųskite `Baltboard-v2.0.58.apk` ir atidarykite telefone.
+1. Atsisiųskite `Baltboard-v2.0.60.apk` ir atidarykite telefone.
 2. Jei Android paprašo, leiskite naršyklei arba failų tvarkyklei įdiegti programą. Vėliau šį leidimą galite išjungti.
 3. Atidarykite Baltboard ir skiltyje **Informacija → Klaviatūros įjungimas** sekite instrukciją.
 4. Pasirinkite Baltboard kaip aktyvią klaviatūrą.
@@ -41,7 +41,7 @@ Tikrinamas ar verčiamas tekstas siunčiamas pasirinktam tiekėjui tik paleidus 
 
 ## Šaltinis ir klaidų pranešimai
 
-Šios versijos kodą rasite [v2.0.58 žymoje](https://github.com/Karolynaz/Baltboard/tree/v2.0.58).
+Šios versijos kodą rasite [v2.0.60 žymoje](https://github.com/Karolynaz/Baltboard/tree/v2.0.60).
 
 Klaidas aprašykite [Issues](https://github.com/Karolynaz/Baltboard/issues): telefono modelis, Android ir Baltboard versijos, programėlė bei atkūrimo žingsniai. Neskelbkite API raktų ar asmeninių tekstų.
 

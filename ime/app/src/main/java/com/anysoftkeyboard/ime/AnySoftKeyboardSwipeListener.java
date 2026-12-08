@@ -43,6 +43,7 @@ public abstract class AnySoftKeyboardSwipeListener extends AnySoftKeyboardPopTex
   private int mSwipeRightWithTwoFingersKeyCode;
   private int mPinchKeyCode;
   private int mSeparateKeyCode;
+  private boolean mBackspaceSwipeDeleteEnabled = true;
 
   private static int getIntFromSwipeConfiguration(final String keyValue) {
     return switch (keyValue) {
@@ -135,6 +136,15 @@ public abstract class AnySoftKeyboardSwipeListener extends AnySoftKeyboardPopTex
         R.string.settings_key_swipe_right_two_fingers_action,
         R.string.swipe_action_value_compact_layout_to_right,
         code -> mSwipeRightWithTwoFingersKeyCode = code);
+    addDisposable(
+        prefs()
+            .getBoolean(
+                R.string.settings_key_baltboard_backspace_swipe_delete,
+                R.bool.settings_default_true)
+            .asObservable()
+            .subscribe(
+                enabled -> mBackspaceSwipeDeleteEnabled = enabled,
+                GenericOnError.onError("settings_key_baltboard_backspace_swipe_delete")));
   }
 
   @Override
@@ -153,7 +163,7 @@ public abstract class AnySoftKeyboardSwipeListener extends AnySoftKeyboardPopTex
   @Override
   public void onSwipeRight(boolean twoFingersGesture) {
     final int keyCode;
-    if (mFirstDownKeyCode == KeyCodes.DELETE) {
+    if (mFirstDownKeyCode == KeyCodes.DELETE && mBackspaceSwipeDeleteEnabled) {
       keyCode = KeyCodes.DELETE_WORD;
     } else if (mFirstDownKeyCode == KeyCodes.SPACE) {
       doOnKeyForGesture(mSwipeRightFromSpaceBarKeyCode);
@@ -171,7 +181,7 @@ public abstract class AnySoftKeyboardSwipeListener extends AnySoftKeyboardPopTex
   @Override
   public void onSwipeLeft(boolean twoFingersGesture) {
     final int keyCode;
-    if (mFirstDownKeyCode == KeyCodes.DELETE) {
+    if (mFirstDownKeyCode == KeyCodes.DELETE && mBackspaceSwipeDeleteEnabled) {
       keyCode = KeyCodes.DELETE_WORD;
     } else if (mFirstDownKeyCode == KeyCodes.SPACE) {
       doOnKeyForGesture(mSwipeLeftFromSpaceBarKeyCode);

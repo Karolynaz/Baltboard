@@ -48,10 +48,10 @@ public class ExternalDictionaryFactoryTest {
   public void testDefault() {
     final List<DictionaryAddOnAndBuilder> enabledAddOns = mFactory.getEnabledAddOns();
     Assert.assertNotNull(enabledAddOns);
-    Assert.assertEquals(1, enabledAddOns.size());
+    Assert.assertEquals(2, enabledAddOns.size());
     Assert.assertSame(enabledAddOns.get(0), mFactory.getEnabledAddOn());
     final List<DictionaryAddOnAndBuilder> allAddOns = mFactory.getAllAddOns();
-    Assert.assertEquals(1, allAddOns.size());
+    Assert.assertEquals(2, allAddOns.size());
     Assert.assertSame(allAddOns.get(0), enabledAddOns.get(0));
 
     DictionaryAddOnAndBuilder builder = enabledAddOns.get(0);
@@ -81,8 +81,18 @@ public class ExternalDictionaryFactoryTest {
     final List<DictionaryAddOnAndBuilder> buildersForKeyboard =
         mFactory.getBuildersForKeyboard(keyboard);
     Assert.assertNotNull(buildersForKeyboard);
-    Assert.assertEquals(1, buildersForKeyboard.size());
+    Assert.assertEquals(2, buildersForKeyboard.size());
     Assert.assertEquals("en", buildersForKeyboard.get(0).getLanguage());
+    Assert.assertEquals("lt", buildersForKeyboard.get(1).getLanguage());
+
+    SharedPrefsHelper.setPrefsValue(
+        getApplicationContext()
+            .getString(com.menny.android.anysoftkeyboard.R.string.settings_key_baltboard_multilingual_lt_en),
+        false);
+    final List<DictionaryAddOnAndBuilder> singleLanguageBuilders =
+        mFactory.getBuildersForKeyboard(keyboard);
+    Assert.assertEquals(1, singleLanguageBuilders.size());
+    Assert.assertEquals("en", singleLanguageBuilders.get(0).getLanguage());
 
     mFactory.setBuildersForKeyboard(keyboard, Collections.<DictionaryAddOnAndBuilder>emptyList());
     final List<DictionaryAddOnAndBuilder> buildersForKeyboardAgain =

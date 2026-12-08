@@ -67,7 +67,9 @@ public class KeyboardThemeFactory extends AddOnsFactory.SingleAddOnsFactory<Keyb
         != android.content.res.Configuration.UI_MODE_NIGHT_YES;
     final boolean ios = lt.klaviatura.advanced.AdvancedLtTheme.usesIosStyle(
         mContext, getEnabledAddOn().getId());
-    final String id = lt.klaviatura.advanced.AdvancedLtTheme.themeId(day, ios);
+    final boolean materialYou = lt.klaviatura.advanced.AdvancedLtTheme.usesMaterialYou(
+        mContext, getEnabledAddOn().getId());
+    final String id = lt.klaviatura.advanced.AdvancedLtTheme.themeId(day, ios, materialYou);
     if (!id.equals(getEnabledAddOn().getId())) setAddOnEnabled(id, true);
   }
 

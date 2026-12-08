@@ -147,7 +147,7 @@ public class GlobalPrefsBackup {
     @StringRes public final int providerTitle;
 
     @VisibleForTesting
-    ProviderDetails(PrefsProvider provider, @StringRes int providerTitle) {
+    public ProviderDetails(PrefsProvider provider, @StringRes int providerTitle) {
       this.provider = provider;
       this.providerTitle = providerTitle;
     }

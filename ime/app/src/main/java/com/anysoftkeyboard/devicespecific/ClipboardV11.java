@@ -33,8 +33,9 @@ import org.json.JSONException;
 
 public class ClipboardV11 implements Clipboard {
   private static final int MAX_ENTRIES_COUNT = 25;
-  private static final String HISTORY_PREFS_NAME = "advanced_lt_clipboard_history";
-  private static final String HISTORY_PREFS_KEY = "entries";
+  public static final String HISTORY_PREFS_NAME = "advanced_lt_clipboard_history";
+  public static final String HISTORY_PREFS_KEY = "entries";
+  public static final String SNIPPETS_VERSION_KEY = "snippets_version";
 
   private final Set<String> mFavorites = new HashSet<>();
 
@@ -178,6 +179,53 @@ public class ClipboardV11 implements Clipboard {
         addedListener.onClipboardCleared();
       }
     }
+  }
+
+  @Override
+  public synchronized boolean addPinnedEntry(CharSequence text) {
+    if (TextUtils.isEmpty(text)) return false;
+    final String storedText = text.toString();
+    final String norm = normalizedText(storedText);
+    for (int index = mEntries.size() - 1; index >= 0; index--) {
+      if (entriesMatch(mEntries.get(index), storedText)) {
+        mEntries.remove(index);
+      }
+    }
+    mEntries.add(0, storedText);
+    mFavorites.add(norm);
+    persistHistory();
+    return true;
+  }
+
+  @Override
+  public synchronized boolean updateEntry(int entryIndex, CharSequence newText) {
+    if (entryIndex < 0 || entryIndex >= mEntries.size() || TextUtils.isEmpty(newText)) return false;
+    final String oldNorm = normalizedText(mEntries.get(entryIndex));
+    final boolean wasFav = mFavorites.remove(oldNorm);
+    final String updated = newText.toString();
+    mEntries.set(entryIndex, updated);
+    if (wasFav) mFavorites.add(normalizedText(updated));
+    persistHistory();
+    return true;
+  }
+
+  @Override
+  public synchronized void reloadFromPersistence() {
+    mEntries.clear();
+    mFavorites.clear();
+    loadHistory();
+  }
+
+  public static long getSnippetsVersion(Context context) {
+    return context
+        .getSharedPreferences(HISTORY_PREFS_NAME, Context.MODE_PRIVATE)
+        .getLong(SNIPPETS_VERSION_KEY, 0L);
+  }
+
+  public static void bumpSnippetsVersion(Context context) {
+    final SharedPreferences prefs =
+        context.getSharedPreferences(HISTORY_PREFS_NAME, Context.MODE_PRIVATE);
+    prefs.edit().putLong(SNIPPETS_VERSION_KEY, prefs.getLong(SNIPPETS_VERSION_KEY, 0L) + 1L).apply();
   }
 
   private int findEntry(CharSequence text) {

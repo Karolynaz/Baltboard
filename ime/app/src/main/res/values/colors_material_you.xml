@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="material_you_light_theme" translatable="false">Material You Light</string>
+    <string name="material_you_dark_theme" translatable="false">Material You Dark</string>
+
+    <color name="material_you_light_surface">#ECE6F0</color>
+    <color name="material_you_light_key">#FFFBFE</color>
+    <color name="material_you_light_key_function">#E2D9EC</color>
+    <color name="material_you_light_accent">#D0BCFF</color>
+
+    <color name="material_you_dark_surface">#1C1B1F</color>
+    <color name="material_you_dark_key">#322F37</color>
+    <color name="material_you_dark_key_function">#26232B</color>
+    <color name="material_you_dark_accent">#6750A4</color>
+</resources>
