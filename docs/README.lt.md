@@ -4,6 +4,8 @@ Moderni lietuvių ir anglų klaviatūra Android telefonui, sukurta remiantis [An
 
 [Atsisiųsti APK](https://github.com/Karolynaz/Baltboard/releases/download/v2.0.60/Baltboard-v2.0.60.apk) · [Leidimai](https://github.com/Karolynaz/Baltboard/releases) · [English](../README.md)
 
+[2.0.61 bandomoji versija](https://github.com/Karolynaz/Baltboard/releases/tag/v2.0.61) diegiama atskirai ir turi savo nustatymus. Surinkimo komanda `./gradlew :ime:app:assemblePersonal -PbaltboardPreview`.
+
 ## Galimybės
 
 - Lietuvių ir anglų QWERTY išdėstymai bei integruoti žodynai.

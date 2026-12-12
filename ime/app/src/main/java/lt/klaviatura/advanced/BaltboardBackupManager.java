@@ -5,7 +5,6 @@ import android.content.SharedPreferences;
 import androidx.annotation.NonNull;
 import androidx.core.util.Pair;
 import com.anysoftkeyboard.prefs.GlobalPrefsBackup;
-import com.anysoftkeyboard.prefs.RxSharedPrefs;
 import com.anysoftkeyboard.prefs.backup.PrefItem;
 import com.anysoftkeyboard.prefs.backup.PrefsProvider;
 import com.anysoftkeyboard.prefs.backup.PrefsRoot;
@@ -72,42 +71,54 @@ public final class BaltboardBackupManager {
 
     @Override
     public PrefsRoot getPrefsRoot() {
-      return filterSafeItems(new RxSharedPrefs.SharedPrefsProvider(mPrefs).getPrefsRoot());
+      PrefsRoot root = new PrefsRoot(1);
+      for (Map.Entry<String, ?> entry : mPrefs.getAll().entrySet()) {
+        String type = expectedType(entry.getKey());
+        if (("string".equals(type) && entry.getValue() instanceof String)
+            || ("bool".equals(type) && entry.getValue() instanceof Boolean)) {
+          root.createChild().addValue("type", type).addValue(entry.getKey(), entry.getValue().toString());
+        }
+      }
+      return root;
     }
 
     @Override
     public void storePrefsRoot(PrefsRoot prefsRoot) {
-      new RxSharedPrefs.SharedPrefsProvider(mPrefs).storePrefsRoot(filterSafeItems(prefsRoot));
-    }
-
-    private static PrefsRoot filterSafeItems(PrefsRoot source) {
-      final PrefsRoot filtered = new PrefsRoot(source.getVersion());
-      for (PrefItem child : source.getChildren()) {
-        boolean allowed = true;
+      if (prefsRoot.getVersion() != 1) return;
+      final SharedPreferences.Editor edit = mPrefs.edit();
+      for (PrefItem child : prefsRoot.getChildren()) {
+        String type = child.getValue("type");
         for (Map.Entry<String, String> value : child.getValues()) {
-          if (!"type".equals(value.getKey()) && !isAllowedKey(value.getKey())) {
-            allowed = false;
-            break;
-          }
-        }
-        if (!allowed) continue;
-        final PrefItem copy = filtered.createChild();
-        for (Map.Entry<String, String> value : child.getValues()) {
-          copy.addValue(value.getKey(), value.getValue());
-        }
-        for (PrefItem grandChild : child.getChildren()) {
-          final PrefItem gcCopy = copy.createChild();
-          for (Map.Entry<String, String> value : grandChild.getValues()) {
-            gcCopy.addValue(value.getKey(), value.getValue());
+          String key = value.getKey();
+          String data = value.getValue();
+          if (data == null || !expectedType(key).equals(type)) continue;
+          if ("bool".equals(type) && ("true".equals(data) || "false".equals(data))) {
+            edit.putBoolean(key, Boolean.parseBoolean(data));
+          } else if ("string".equals(type)) {
+            edit.putString(key, data);
           }
         }
       }
-      return filtered;
+      edit.apply();
     }
 
-    private static boolean isAllowedKey(@NonNull String key) {
-      final String lower = key.toLowerCase(java.util.Locale.ROOT);
-      return !lower.contains("secret") && !lower.contains("api_key") && !lower.contains("token");
+    private static String expectedType(String key) {
+      if (key.startsWith(AdvancedLtToolbarConfig.PREF_ENABLED_PREFIX)) {
+        String action = key.substring(AdvancedLtToolbarConfig.PREF_ENABLED_PREFIX.length());
+        if (AdvancedLtToolbarConfig.DEFAULT_LEFT_ORDER.contains(action)
+            || AdvancedLtToolbarConfig.ACTION_UNDO.equals(action)) return "bool";
+      }
+      return switch (key) {
+        case AdvancedLtSettingsActivity.PREF_AI_ENABLED,
+            AdvancedLtSettingsActivity.PREF_AI_TRANSLATE_ENABLED,
+            AdvancedLtAiPresets.PREF_ENABLED -> "bool";
+        case AdvancedLtSettingsActivity.PREF_MODEL, "ai_model_openai", "ai_model_claude",
+            "ai_model_grok", AdvancedLtSettingsActivity.PREF_PROMPT,
+            AdvancedLtSettingsActivity.PREF_TRANSLATE_PROMPT, AdvancedLtSettingsActivity.PREF_PROVIDER,
+            AdvancedLtAiPresets.PREF_SELECTED, AdvancedLtTranslateLanguages.PREF_SELECTED_LANGUAGES,
+            AdvancedLtToolbarConfig.PREF_ORDER -> "string";
+        default -> "unsupported";
+      };
     }
   }
 

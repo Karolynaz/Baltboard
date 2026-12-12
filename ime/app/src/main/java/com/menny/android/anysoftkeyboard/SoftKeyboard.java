@@ -32,7 +32,10 @@ import android.text.TextUtils;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.Window;
-import android.view.WindowManager;
+import android.view.Gravity;
+import android.view.ViewGroup;
+import android.widget.PopupWindow;
+import android.widget.ScrollView;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputConnection;
 import androidx.annotation.NonNull;
@@ -48,7 +51,6 @@ import com.anysoftkeyboard.saywhat.PublicNotices;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
-import java.util.Objects;
 import lt.klaviatura.advanced.AdvancedLtAiPresets;
 import lt.klaviatura.advanced.AdvancedLtClipboardView;
 import lt.klaviatura.advanced.AdvancedLtSearchStripView;
@@ -58,9 +60,11 @@ import lt.klaviatura.advanced.AdvancedLtTextEditView;
 import lt.klaviatura.advanced.AdvancedLtTheme;
 import lt.klaviatura.advanced.AdvancedLtToolbarAction;
 import lt.klaviatura.advanced.AdvancedLtTranslateLanguages;
+import lt.klaviatura.advanced.BaltboardClipboardStore;
 import lt.klaviatura.advanced.ClipboardContentClassifier;
 import lt.klaviatura.advanced.GeminiClient;
 import lt.klaviatura.advanced.LithuanianDiacritics;
+import lt.klaviatura.advanced.QuickSettingsView;
 import lt.klaviatura.advanced.SecretStore;
 
 /*
@@ -95,6 +99,8 @@ public class SoftKeyboard extends PublicNotices {
   private long mInputSessionId;
   private final Handler mClipboardHintHandler = new Handler(Looper.getMainLooper());
   private long mConsumedClipboardTimestamp;
+  private KeyboardBackdrop mBackdrop;
+  private PopupWindow mQuickSettings;
   private Window mTransparentWindow;
   private Drawable mOpaqueWindowBackground;
   private int mOpaqueWindowFormat;
@@ -153,6 +159,8 @@ public class SoftKeyboard extends PublicNotices {
 
   @Override
   public void onDestroy() {
+    dismissQuickSettings();
+    closeBackdrop();
     mClipboardHintHandler.removeCallbacks(mRefreshClipboardHint);
     mInputSessionId++;
     if (mGeminiClient != null) mGeminiClient.close();
@@ -167,6 +175,8 @@ public class SoftKeyboard extends PublicNotices {
 
   @Override
   public View onCreateInputView() {
+    dismissQuickSettings();
+    closeBackdrop();
     detachToolbar();
     final View container = super.onCreateInputView();
     if (!BuildConfig.TESTING_BUILD && getInputView() instanceof View keyboard) {
@@ -199,6 +209,7 @@ public class SoftKeyboard extends PublicNotices {
 
   @Override
   public void onConfigurationChanged(Configuration configuration) {
+    dismissQuickSettings();
     super.onConfigurationChanged(configuration);
     if (!BuildConfig.TESTING_BUILD && getInputView() instanceof View keyboard) {
       keyboard.post(() -> {
@@ -213,8 +224,23 @@ public class SoftKeyboard extends PublicNotices {
     final boolean glass = AdvancedLtTheme.usesGlass(this);
     updateWindowBackground(window, isFullscreenMode(), glass);
     final var container = getInputViewContainer();
-    if (container != null) {
-      container.setGlassBackground(glass ? AdvancedLtTheme.glassBackground(this) : null);
+    if (container == null) return;
+    if (glass && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+      if (mBackdrop == null) {
+        mBackdrop = new KeyboardBackdrop(container, window.getWindowManager());
+      } else {
+        mBackdrop.refresh();
+      }
+    } else {
+      closeBackdrop();
+      container.setGlassBackground(glass ? AdvancedLtTheme.glassBackground(this, false) : null);
+    }
+  }
+
+  private void closeBackdrop() {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && mBackdrop != null) {
+      mBackdrop.close();
+      mBackdrop = null;
     }
   }
 
@@ -237,17 +263,6 @@ public class SoftKeyboard extends PublicNotices {
       window.setFormat(mOpaqueWindowFormat);
       mOpaqueWindowBackground = null;
       mTransparentWindow = null;
-    }
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-      final var attributes = window.getAttributes();
-      final int flag = WindowManager.LayoutParams.FLAG_BLUR_BEHIND;
-      final int radius = glass ? Math.min(32, Math.round(8 * getResources().getDisplayMetrics().density)) : 0;
-      final int flags = glass ? attributes.flags | flag : attributes.flags & ~flag;
-      if (attributes.getBlurBehindRadius() != radius || attributes.flags != flags) {
-        attributes.setBlurBehindRadius(radius);
-        attributes.flags = flags;
-        window.setAttributes(attributes);
-      }
     }
   }
 
@@ -299,6 +314,8 @@ public class SoftKeyboard extends PublicNotices {
 
   @Override
   public void onFinishInputView(boolean finishingInput) {
+    dismissQuickSettings();
+    closeBackdrop();
     mClipboardHintHandler.removeCallbacks(mRefreshClipboardHint);
     mInputSessionId++;
     closeSearchStrip(false);
@@ -864,6 +881,12 @@ public class SoftKeyboard extends PublicNotices {
             .putExtra(AdvancedLtSettingsActivity.EXTRA_EDIT_CLIP_INDEX, historyIndex);
     if (initialText != null) {
       intent.putExtra(AdvancedLtSettingsActivity.EXTRA_EDIT_CLIP_TEXT, initialText);
+      for (var entry : BaltboardClipboardStore.readAll(this)) {
+        if (entry.text.equals(initialText)) {
+          intent.putExtra(AdvancedLtSettingsActivity.EXTRA_EDIT_CLIP_ID, entry.id);
+          break;
+        }
+      }
     }
     startActivity(intent);
   }
@@ -920,48 +943,30 @@ public class SoftKeyboard extends PublicNotices {
   private boolean showQuickSettings(View anchor) {
     final var preferences = DirectBootAwareSharedPreferences.create(this);
     final String splitKey = getString(R.string.settings_key_baltboard_split_wide_keyboard);
-    final CondenseType currentCondensed = getCondensedMode();
-    final var popup = new android.widget.PopupMenu(anchor.getContext(), anchor);
-    popup.getMenu().add(R.string.advanced_lt_quick_settings).setEnabled(false);
-    final int ID_SPLIT = 1;
-    final int ID_LEFT = 2;
-    final int ID_RIGHT = 3;
-    popup.getMenu().add(0, ID_SPLIT, 0, R.string.advanced_lt_quick_split_keyboard)
-        .setCheckable(true).setChecked(preferences.getBoolean(splitKey, false));
-    popup.getMenu().add(0, ID_LEFT, 1, R.string.advanced_lt_quick_one_handed_left)
-        .setCheckable(true).setChecked(currentCondensed == CondenseType.CompactToLeft);
-    popup.getMenu().add(0, ID_RIGHT, 2, R.string.advanced_lt_quick_one_handed_right)
-        .setCheckable(true).setChecked(currentCondensed == CondenseType.CompactToRight);
-    popup.setOnMenuItemClickListener(item -> {
-      switch (item.getItemId()) {
-        case ID_SPLIT -> {
-          final boolean split = !item.isChecked();
+    dismissQuickSettings();
+    final Context context = anchor.getContext();
+    final float density = getResources().getDisplayMetrics().density;
+    final ScrollView scroll = new ScrollView(context);
+    scroll.addView(new QuickSettingsView(context, preferences.getBoolean(splitKey, false),
+        getCondensedMode(), split -> {
           preferences.edit().putBoolean(splitKey, split).apply();
-          item.setChecked(split);
           updateKeyboardGeometry();
-          return true;
-        }
-        case ID_LEFT -> {
-          applyOneHandedChoice(
-              getCondensedMode() == CondenseType.CompactToLeft
-                  ? CondenseType.None
-                  : CondenseType.CompactToLeft);
-          return true;
-        }
-        case ID_RIGHT -> {
-          applyOneHandedChoice(
-              getCondensedMode() == CondenseType.CompactToRight
-                  ? CondenseType.None
-                  : CondenseType.CompactToRight);
-          return true;
-        }
-        default -> {
-          return false;
-        }
-      }
-    });
-    popup.show();
+        }, this::applyOneHandedChoice));
+    final int width = Math.min(Math.round(360 * density),
+        anchor.getRootView().getWidth() - Math.round(24 * density));
+    if (width <= 0 || !anchor.isAttachedToWindow()) return false;
+    final PopupWindow popup = new PopupWindow(scroll, width, ViewGroup.LayoutParams.WRAP_CONTENT, true);
+    popup.setOutsideTouchable(true);
+    popup.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
+    popup.setElevation(10 * density);
+    popup.setOnDismissListener(() -> mQuickSettings = null);
+    mQuickSettings = popup;
+    popup.showAsDropDown(anchor, 0, 0, Gravity.END);
     return true;
+  }
+
+  private void dismissQuickSettings() {
+    if (mQuickSettings != null) mQuickSettings.dismiss();
   }
 
   private boolean showAiPresetsMenu(View anchor) {
@@ -1272,7 +1277,7 @@ public class SoftKeyboard extends PublicNotices {
     final CharSequence selected = connection.getSelectedText(0);
     if (!TextUtils.isEmpty(selected)) {
       if (selected.length() > 10000 || selected.toString().isBlank()) return null;
-      return new TextCapture(selected.toString(), "", "", true, mInputSessionId);
+      return new TextCapture(selected.toString(), "", "", true, mInputSessionId, captureStart(connection, 0));
     }
     final CharSequence beforeCursor = connection.getTextBeforeCursor(10001, 0);
     final CharSequence afterCursor = connection.getTextAfterCursor(10001, 0);
@@ -1280,40 +1285,57 @@ public class SoftKeyboard extends PublicNotices {
     final String before = beforeCursor.toString(), after = afterCursor.toString();
     String text = before + after;
     return text.isBlank() || text.length() > 10000 ? null
-        : new TextCapture(text, before, after, false, mInputSessionId);
+        : new TextCapture(text, before, after, false, mInputSessionId, captureStart(connection, before.length()));
   }
 
   private boolean replaceCapturedText(@NonNull TextCapture capture, @NonNull String correctedText) {
-    if (capture.sessionId != mInputSessionId) return false;
     final InputConnection connection = getCurrentInputConnection();
-    if (connection == null) return false;
-    if (capture.selection) {
-      final CharSequence selected = connection.getSelectedText(0);
-      if (!Objects.equals(capture.text, selected == null ? null : selected.toString())) {
-        showToastMessage(checkText("Tekstas pasikeitė. Paleiskite veiksmą dar kartą.", "The text changed. Run the action again."), false);
-        return false;
-      }
-      return connection.commitText(correctedText, 1);
-    }
+    if (capture.sessionId != mInputSessionId || connection == null) return false;
+    if (commitReplacement(connection, capture, correctedText)) return true;
+    showToastMessage(checkText(
+        "Nepavyko saugiai pakeisti teksto. Nukopijuokite rezultatą.",
+        "Could not safely replace the text. Copy the result instead."), false);
+    return false;
+  }
 
-    final CharSequence beforeCursor = connection.getTextBeforeCursor(10001, 0);
-    final CharSequence afterCursor = connection.getTextAfterCursor(10001, 0);
-    if (beforeCursor == null || afterCursor == null) {
-      showToastMessage(checkText("Tekstas pasikeitė. Paleiskite veiksmą dar kartą.", "The text changed. Run the action again."), false);
-      return false;
-    }
-    final String currentLeft = beforeCursor.toString();
-    final String currentRight = afterCursor.toString();
-    if (!capture.left.equals(currentLeft) || !capture.right.equals(currentRight)) {
-      showToastMessage(checkText("Tekstas pasikeitė. Paleiskite veiksmą dar kartą.", "The text changed. Run the action again."), false);
-      return false;
-    }
+  private static boolean commitReplacement(
+      InputConnection connection, TextCapture capture, String correctedText) {
+    if (capture.start < 0) return false;
     connection.beginBatchEdit();
     try {
-      connection.finishComposingText();
-      return connection.deleteSurroundingText(capture.left.length(), capture.right.length())
+      if (!connection.finishComposingText()) return false;
+      final var state = connection.getExtractedText(new android.view.inputmethod.ExtractedTextRequest(), 0);
+      if (state == null || state.text == null) return false;
+      final int start = Math.min(state.selectionStart, state.selectionEnd);
+      final int end = Math.max(state.selectionStart, state.selectionEnd);
+      if (capture.selection) {
+        if (state.startOffset + start != capture.start || end - start != capture.text.length()) {
+          return false;
+        }
+      } else {
+        if (start != end || state.startOffset + start != capture.start + capture.left.length()
+            || !TextUtils.equals(connection.getTextBeforeCursor(10001, 0), capture.left)
+            || !TextUtils.equals(connection.getTextAfterCursor(10001, 0), capture.right)
+            || !connection.setSelection(capture.start, capture.start + capture.text.length())) {
+          return false;
+        }
+      }
+      boolean committed = TextUtils.equals(connection.getSelectedText(0), capture.text)
           && connection.commitText(correctedText, 1);
-    } finally { connection.endBatchEdit(); }
+      if (!committed && !capture.selection) {
+        int cursor = capture.start + capture.left.length();
+        connection.setSelection(cursor, cursor);
+      }
+      return committed;
+    } finally {
+      connection.endBatchEdit();
+    }
+  }
+
+  private static int captureStart(InputConnection connection, int precedingLength) {
+    final var state = connection.getExtractedText(new android.view.inputmethod.ExtractedTextRequest(), 0);
+    if (state == null || state.selectionStart < 0 || state.selectionEnd < 0) return -1;
+    return state.startOffset + Math.min(state.selectionStart, state.selectionEnd) - precedingLength;
   }
 
   private static final class TextCapture {
@@ -1322,8 +1344,10 @@ public class SoftKeyboard extends PublicNotices {
     final String right;
     final boolean selection;
     final long sessionId;
+    final int start;
 
-    TextCapture(String text, String left, String right, boolean selection, long sessionId) {
+    TextCapture(String text, String left, String right, boolean selection, long sessionId, int start) {
+      this.start = start;
       this.text = text;
       this.left = left;
       this.right = right;

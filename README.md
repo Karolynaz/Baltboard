@@ -16,6 +16,8 @@ Baltboard brings Lithuanian characters, English QWERTY, clean Day/Night themes, 
 
 > **Testing release:** Android 6.0+ · Package: `lt.klaviatura.advanced` · Current APK: **2.0.60**. This is a sideloaded test build, not a Google Play production release.
 
+[2.0.61 Preview](https://github.com/Karolynaz/Baltboard/releases/tag/v2.0.61) installs separately and keeps its own settings. Build with `./gradlew :ime:app:assemblePersonal -PbaltboardPreview`.
+
 ## See it in action
 
 <p align="center">

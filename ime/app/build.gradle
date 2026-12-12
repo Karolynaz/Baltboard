@@ -15,6 +15,7 @@ apply plugin: 'androidx.navigation.safeargs'
 
 android {
     defaultConfig {
+        manifestPlaceholders["baltboardLabel"] = "@string/ime_name"
         //adding additional fields to the BuildConfig class.
         String support_email_address = System.getenv("ANYSOFTKEYBOARD_CRASH_REPORT_EMAIL")
         println 'crash report email is: ' + support_email_address
@@ -73,6 +74,10 @@ android {
 
         personal {
             initWith buildTypes.debug
+            if (project.hasProperty("baltboardPreview")) {
+                applicationIdSuffix ".preview"
+                manifestPlaceholders["baltboardLabel"] = "Baltboard Preview"
+            }
             debuggable false
             signingConfig signingConfigs.debug
             matchingFallbacks = ['debug']

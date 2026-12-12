@@ -19,6 +19,21 @@ import org.robolectric.annotation.Config;
 public class AdvancedLtSettingsActivityTest {
 
   @Test
+  @Config(qualifiers = "en")
+  public void snippetsScreenOpensAndReturnsToTyping() {
+    try (var controller = Robolectric.buildActivity(AdvancedLtSettingsActivity.class).setup()) {
+      var activity = controller.get();
+      org.robolectric.util.ReflectionHelpers.callInstanceMethod(activity, "openScreen",
+          org.robolectric.util.ReflectionHelpers.ClassParameter.from(
+              int.class, AdvancedLtSettingsActivity.SCREEN_SNIPPETS));
+      Assert.assertEquals("Pinned snippets", activity.getTitle().toString());
+      activity.getOnBackPressedDispatcher().onBackPressed();
+      Assert.assertNotEquals("Pinned snippets", activity.getTitle().toString());
+      Assert.assertFalse(activity.isFinishing());
+    }
+  }
+
+  @Test
   public void widerKeySpacingIsEnabledByDefaultAndPersistsWhenDisabled() {
     try (ActivityController<AdvancedLtSettingsActivity> controller =
         Robolectric.buildActivity(AdvancedLtSettingsActivity.class).setup()) {

@@ -93,7 +93,9 @@ public class AndroidUserDictionary extends ContentObserverDictionary {
 
   @Override
   protected final void deleteWordFromStorage(String word) {
-    mContext.getContentResolver().delete(Words.CONTENT_URI, Words.WORD + "=?", new String[] {word});
+    mContext.getContentResolver().delete(Words.CONTENT_URI,
+        TextUtils.isEmpty(mLocale) ? "word=? AND locale IS NULL" : "word=? AND locale=?",
+        TextUtils.isEmpty(mLocale) ? new String[] {word} : new String[] {word, mLocale});
   }
 
   @NonNull

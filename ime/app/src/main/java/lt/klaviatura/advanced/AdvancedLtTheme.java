@@ -97,11 +97,13 @@ public final class AdvancedLtTheme {
     return usesGlass(context) ? Color.TRANSPARENT : surface(context);
   }
 
-  public static GradientDrawable glassBackground(Context context) {
+  public static GradientDrawable glassBackground(Context context, boolean blurred) {
     final int color = surface(context);
     final int tint = color & 0x00ffffff;
     final GradientDrawable glass = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-        new int[] {(isDay(context) ? 0xc9000000 : 0xbd000000) | tint, 0xe6000000 | tint});
+        blurred
+            ? new int[] {0x99000000 | tint, 0xc2000000 | tint}
+            : new int[] {color, color});
     final float radius = 18 * context.getResources().getDisplayMetrics().density;
     glass.setCornerRadii(new float[] {radius, radius, radius, radius, 0, 0, 0, 0});
     return glass;

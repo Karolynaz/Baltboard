@@ -1,0 +1,30 @@
+<resources>
+    <string name="bb_pinned_snippets">Pinned snippets</string>
+    <string name="bb_snippets_intro">Add or edit pinned snippets that stay saved in your clipboard.</string>
+    <string name="bb_add_new_snippet">Add new snippet</string>
+    <string name="bb_tap_to_edit">Tap to edit</string>
+    <string name="bb_no_pinned_snippets_yet">No pinned snippets yet.</string>
+    <string name="bb_snippet_conflict">This snippet changed or the text already exists. Save as new?</string>
+    <string name="bb_save_as_new">Save as new</string>
+    <string name="bb_enter_text">Enter text…</string>
+    <string name="bb_edit_snippet">Edit snippet</string>
+    <string name="bb_new_snippet">New snippet</string>
+    <string name="bb_save">Save</string>
+    <string name="bb_delete">Delete</string>
+    <string name="bb_the_snippet_changed_try_again">The snippet changed. Try again.</string>
+    <string name="bb_personal_dictionary">Personal dictionary</string>
+    <string name="bb_dictionary_intro">Add, edit or remove words used for suggestions.</string>
+    <string name="bb_add_word">Add word</string>
+    <string name="bb_search_words">Search words…</string>
+    <string name="bb_dictionary_write_failed">Could not update the dictionary. Check the word and try again.</string>
+    <string name="bb_could_not_load_dictionary">Could not load dictionary.</string>
+    <string name="bb_no_saved_words_yet">No saved words yet.</string>
+    <string name="bb_no_matching_words">No matching words.</string>
+    <string name="bb_enter_word">Enter word…</string>
+    <string name="bb_dictionary_language">Dictionary language</string>
+    <string name="bb_edit_word">Edit word</string>
+    <string name="bb_cancel">Cancel</string>
+    <string name="bb_lithuanian">Lithuanian</string>
+    <string name="bb_english">English</string>
+    <string name="bb_loading_dictionary">Loading dictionary…</string>
+</resources>

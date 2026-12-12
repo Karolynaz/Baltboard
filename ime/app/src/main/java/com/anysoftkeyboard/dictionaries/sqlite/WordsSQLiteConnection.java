@@ -109,38 +109,52 @@ public class WordsSQLiteConnection extends SQLiteOpenHelper {
     }
   }
 
+  private String wordFilter() {
+    return TextUtils.isEmpty(mCurrentLocale) ? "word=? AND locale IS NULL" : "word=? AND locale=?";
+  }
+
+  private String[] wordArgs(String word) {
+    return TextUtils.isEmpty(mCurrentLocale) ? new String[] {word} : new String[] {word, mCurrentLocale};
+  }
+
   public void addWord(String word, int freq) {
+    saveWord(null, word, freq);
+  }
+
+  /** A failed insert or rename rolls back both rows, including a pre-existing destination. */
+  public boolean saveWord(String original, String word, int frequency) {
     synchronized (mDbName) {
       SQLiteDatabase db = getWritableDatabase();
-
-      ContentValues values = new ContentValues();
-      values.put(Words._ID, word.hashCode()); // ensuring that any word is inserted once
-      values.put(Words.WORD, word);
-      values.put(Words.FREQUENCY, freq);
-      values.put(Words.LOCALE, mCurrentLocale);
-      long res = db.insert(TABLE_NAME, null, values);
-      if (res < 0) {
-        Logger.e(
-            TAG,
-            "Unable to insert '"
-                + word
-                + "' to SQLite storage ("
-                + mCurrentLocale
-                + "@"
-                + mDbName
-                + ")! Result:"
-                + res);
+      db.beginTransaction();
+      try {
+        ContentValues values = new ContentValues();
+        values.put(Words.FREQUENCY, frequency);
+        boolean renaming = original != null && !original.equals(word);
+        if (renaming && android.database.DatabaseUtils.queryNumEntries(
+            db, TABLE_NAME, wordFilter(), wordArgs(word)) > 0) return false;
+        if (db.update(TABLE_NAME, values, wordFilter(), wordArgs(word)) == 0) {
+          values.put(Words.WORD, word);
+          values.put(Words.LOCALE, TextUtils.isEmpty(mCurrentLocale) ? null : mCurrentLocale);
+          db.insertOrThrow(TABLE_NAME, null, values);
+        }
+        if (renaming && db.delete(TABLE_NAME, wordFilter(), wordArgs(original)) != 1) return false;
+        db.setTransactionSuccessful();
+        return true;
+      } finally {
+        db.endTransaction();
+        db.close();
       }
-      db.close();
     }
   }
 
   public void deleteWord(String word) {
     synchronized (mDbName) {
       SQLiteDatabase db = getWritableDatabase();
-
-      db.delete(TABLE_NAME, Words.WORD + "=?", new String[] {word});
-      db.close();
+      try {
+        db.delete(TABLE_NAME, wordFilter(), wordArgs(word));
+      } finally {
+        db.close();
+      }
     }
   }
 

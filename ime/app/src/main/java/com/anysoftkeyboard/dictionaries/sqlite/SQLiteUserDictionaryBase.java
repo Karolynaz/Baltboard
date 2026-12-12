@@ -17,7 +17,6 @@
 package com.anysoftkeyboard.dictionaries.sqlite;
 
 import android.content.Context;
-import android.database.sqlite.SQLiteException;
 import com.anysoftkeyboard.base.utils.Logger;
 import com.anysoftkeyboard.dictionaries.content.ContentObserverDictionary;
 
@@ -38,38 +37,14 @@ public abstract class SQLiteUserDictionaryBase extends ContentObserverDictionary
 
   @Override
   protected void readWordsFromActualStorage(WordReadListener listener) {
-    try {
-      if (mStorage == null) mStorage = createStorage(mLocale);
+    if (mStorage == null) mStorage = createStorage(mLocale);
+    // A transient read failure must never erase the user's entire dictionary.
+    mStorage.loadWords(listener);
+  }
 
-      mStorage.loadWords(listener);
-    } catch (SQLiteException e) {
-      e.printStackTrace();
-      final String dbFile = mStorage.getDbFilename();
-      try {
-        mStorage.close();
-      } catch (SQLiteException swallow) {
-        Logger.w(
-            TAG,
-            "Caught an SQL exception while closing database (message: '%s').",
-            swallow.getMessage());
-      }
-      Logger.w(
-          TAG,
-          "Caught an SQL exception while read database (message: '%s'). I'll delete the"
-              + " database '%s'...",
-          e.getMessage(),
-          dbFile);
-      try {
-        mContext.deleteDatabase(dbFile);
-      } catch (Exception okToFailEx) {
-        Logger.w(TAG, "Failed to delete database file " + dbFile + "!");
-        okToFailEx.printStackTrace();
-      }
-      mStorage = null; // will re-create the storage.
-      mStorage = createStorage(mLocale);
-      // if this function will throw an exception again, well the hell with it.
-      mStorage.loadWords(listener);
-    }
+  protected final boolean saveStoredWord(String original, String word, int frequency) {
+    return mStorage != null && word.length() < getMaxWordLength()
+        && mStorage.saveWord(original, word, frequency);
   }
 
   protected WordsSQLiteConnection createStorage(String locale) {

@@ -1,0 +1,30 @@
+<resources>
+    <string name="bb_pinned_snippets">Prisegti šablonai</string>
+    <string name="bb_snippets_intro">Pridėkite arba redaguokite prisegtus tekstus, kurie visada lieka iškarpinėje.</string>
+    <string name="bb_add_new_snippet">Pridėti naują šabloną</string>
+    <string name="bb_tap_to_edit">Bakstelėkite norėdami redaguoti</string>
+    <string name="bb_no_pinned_snippets_yet">Kol kas nėra prisegtų šablonų.</string>
+    <string name="bb_snippet_conflict">Šablonas pasikeitė arba jau yra toks tekstas. Išsaugoti kaip naują?</string>
+    <string name="bb_save_as_new">Išsaugoti kaip naują</string>
+    <string name="bb_enter_text">Įveskite tekstą…</string>
+    <string name="bb_edit_snippet">Redaguoti šabloną</string>
+    <string name="bb_new_snippet">Naujas šablonas</string>
+    <string name="bb_save">Išsaugoti</string>
+    <string name="bb_delete">Ištrinti</string>
+    <string name="bb_the_snippet_changed_try_again">Šablonas pasikeitė. Bandykite dar kartą.</string>
+    <string name="bb_personal_dictionary">Asmeninis žodynas</string>
+    <string name="bb_dictionary_intro">Čia galite pridėti, keisti ir trinti siūlymams naudojamus žodžius.</string>
+    <string name="bb_add_word">Pridėti žodį</string>
+    <string name="bb_search_words">Ieškoti žodžio…</string>
+    <string name="bb_dictionary_write_failed">Nepavyko pakeisti žodyno. Patikrinkite žodį ir bandykite dar kartą.</string>
+    <string name="bb_could_not_load_dictionary">Nepavyko įkelti žodyno.</string>
+    <string name="bb_no_saved_words_yet">Išsaugotų žodžių dar nėra.</string>
+    <string name="bb_no_matching_words">Žodžių nerasta.</string>
+    <string name="bb_enter_word">Įveskite žodį…</string>
+    <string name="bb_dictionary_language">Žodyno kalba</string>
+    <string name="bb_edit_word">Redaguoti žodį</string>
+    <string name="bb_cancel">Atšaukti</string>
+    <string name="bb_lithuanian">Lietuvių</string>
+    <string name="bb_english">Anglų</string>
+    <string name="bb_loading_dictionary">Kraunamas žodynas…</string>
+</resources>

@@ -19,7 +19,6 @@ package com.anysoftkeyboard.devicespecific;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
-import android.content.SharedPreferences;
 import android.text.TextUtils;
 import androidx.annotation.Nullable;
 import com.menny.android.anysoftkeyboard.BuildConfig;
@@ -27,9 +26,10 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.HashSet;
 import java.util.Set;
-import java.text.Normalizer;
-import org.json.JSONArray;
-import org.json.JSONException;
+import java.util.HashMap;
+import java.util.Map;
+import lt.klaviatura.advanced.BaltboardClipboardStore;
+import lt.klaviatura.advanced.BaltboardClipboardStore.StoredEntry;
 
 public class ClipboardV11 implements Clipboard {
   private static final int MAX_ENTRIES_COUNT = 25;
@@ -42,7 +42,7 @@ public class ClipboardV11 implements Clipboard {
   protected final List<CharSequence> mEntries = new ArrayList<>(MAX_ENTRIES_COUNT);
   protected final ClipboardManager mClipboardManager;
   protected final Context mContext;
-  private final SharedPreferences mHistoryPreferences;
+  private final Map<String, StoredEntry> mSnapshot = new HashMap<>();
   private boolean mListenerWasConfigured;
   @Nullable private ClipboardUpdatedListener mClipboardEntryAddedListener;
   private final ClipboardManager.OnPrimaryClipChangedListener mOsClipboardChangedListener =
@@ -51,8 +51,6 @@ public class ClipboardV11 implements Clipboard {
   ClipboardV11(Context context) {
     mContext = context;
     mClipboardManager = (ClipboardManager) context.getSystemService(Context.CLIPBOARD_SERVICE);
-    mHistoryPreferences =
-        context.getSharedPreferences(HISTORY_PREFS_NAME, Context.MODE_PRIVATE);
     if (!BuildConfig.TESTING_BUILD) {
       loadHistory();
     }
@@ -201,6 +199,13 @@ public class ClipboardV11 implements Clipboard {
   public synchronized boolean updateEntry(int entryIndex, CharSequence newText) {
     if (entryIndex < 0 || entryIndex >= mEntries.size() || TextUtils.isEmpty(newText)) return false;
     final String oldNorm = normalizedText(mEntries.get(entryIndex));
+    if (!BuildConfig.TESTING_BUILD) {
+      StoredEntry original = mSnapshot.get(oldNorm);
+      if (original == null || !BaltboardClipboardStore.updateHistoryEntry(
+          mContext, original, newText.toString())) return false;
+      reloadFromPersistence();
+      return true;
+    }
     final boolean wasFav = mFavorites.remove(oldNorm);
     final String updated = newText.toString();
     mEntries.set(entryIndex, updated);
@@ -211,8 +216,6 @@ public class ClipboardV11 implements Clipboard {
 
   @Override
   public synchronized void reloadFromPersistence() {
-    mEntries.clear();
-    mFavorites.clear();
     loadHistory();
   }
 
@@ -222,61 +225,32 @@ public class ClipboardV11 implements Clipboard {
         .getLong(SNIPPETS_VERSION_KEY, 0L);
   }
 
-  public static void bumpSnippetsVersion(Context context) {
-    final SharedPreferences prefs =
-        context.getSharedPreferences(HISTORY_PREFS_NAME, Context.MODE_PRIVATE);
-    prefs.edit().putLong(SNIPPETS_VERSION_KEY, prefs.getLong(SNIPPETS_VERSION_KEY, 0L) + 1L).apply();
-  }
-
-  private int findEntry(CharSequence text) {
-    for (int index = 0; index < mEntries.size(); index++) {
-      if (entriesMatch(mEntries.get(index), text)) {
-        return index;
-      }
-    }
-    return -1;
-  }
-
   private static boolean entriesMatch(CharSequence first, CharSequence second) {
     return normalizedText(first).equals(normalizedText(second));
   }
 
   private static String normalizedText(CharSequence text) {
-    return Normalizer.normalize(text.toString().replace("\r\n", "\n"), Normalizer.Form.NFC);
+    return BaltboardClipboardStore.normalize(text.toString());
   }
 
   private void loadHistory() {
-    final String storedHistory = mHistoryPreferences.getString(HISTORY_PREFS_KEY, "[]");
-    try {
-      final JSONArray entries = new JSONArray(storedHistory);
-      for (int index = 0;
-          index < entries.length();
-          index++) {
-        final var saved = entries.optJSONObject(index);
-        final String text = saved == null ? entries.optString(index, "") : saved.optString("text");
-        if (!TextUtils.isEmpty(text) && findEntry(text) < 0) {
-          mEntries.add(text);
-          if (saved != null && saved.optBoolean("favorite")) mFavorites.add(normalizedText(text));
-        }
-      }
-    } catch (JSONException ignored) {
-      mHistoryPreferences.edit().remove(HISTORY_PREFS_KEY).apply();
+    loadHistory(BaltboardClipboardStore.readAll(mContext));
+  }
+
+  private void loadHistory(List<StoredEntry> entries) {
+    mEntries.clear();
+    mFavorites.clear();
+    mSnapshot.clear();
+    for (StoredEntry entry : entries) {
+      String key = normalizedText(entry.text);
+      mSnapshot.put(key, entry);
+      mEntries.add(entry.text);
+      if (entry.favorite) mFavorites.add(key);
     }
   }
 
-  private void persistHistory() {
+  private synchronized void persistHistory() {
     if (BuildConfig.TESTING_BUILD) return;
-    final JSONArray entries = new JSONArray();
-    for (CharSequence entry : mEntries) {
-      final var saved = new org.json.JSONObject();
-      try {
-        saved.put("text", entry.toString());
-        saved.put("favorite", mFavorites.contains(normalizedText(entry)));
-      } catch (JSONException exception) {
-        throw new IllegalStateException(exception);
-      }
-      entries.put(saved);
-    }
-    mHistoryPreferences.edit().putString(HISTORY_PREFS_KEY, entries.toString()).apply();
+    loadHistory(BaltboardClipboardStore.saveHistory(mContext, mSnapshot, mEntries, mFavorites));
   }
 }

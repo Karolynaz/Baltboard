@@ -30,7 +30,7 @@
         android:hardwareAccelerated="true"
         android:icon="@mipmap/ic_launcher"
         android:installLocation="internalOnly"
-        android:label="@string/ime_name"
+        android:label="${baltboardLabel}"
         android:restoreAnyVersion="true"
         android:fullBackupOnly="true"
         android:allowBackup="true"
@@ -48,7 +48,7 @@
         <!-- this is the IME with the pointer to the settings ui (xml/method) -->
         <service
             android:name="lt.klaviatura.advanced.ime.AdvancedKeyboardService"
-            android:label="@string/ime_name"
+            android:label="${baltboardLabel}"
             android:exported="true"
             android:directBootAware="true"
             android:permission="android.permission.BIND_INPUT_METHOD">
@@ -69,7 +69,7 @@
             android:exported="true"
             android:name="com.menny.android.anysoftkeyboard.LauncherSettingsActivity"
             android:icon="@mipmap/ic_launcher"
-            android:label="@string/ime_name"
+            android:label="${baltboardLabel}"
             android:launchMode="singleTop"
             android:roundIcon="@mipmap/ic_launcher_round"
             android:theme="@style/Theme.AskApp">
@@ -84,7 +84,7 @@
         <activity
             android:name="com.anysoftkeyboard.ui.settings.MainSettingsActivity"
             android:icon="@mipmap/ic_launcher"
-            android:label="@string/ime_name"
+            android:label="${baltboardLabel}"
             android:launchMode="singleTask"
             android:roundIcon="@mipmap/ic_launcher_round"
             android:theme="@style/Theme.AskApp.NoTitle.NoActionBar"
@@ -97,7 +97,7 @@
         <activity
             android:name="com.anysoftkeyboard.ui.settings.setup.SetupWizardActivity"
             android:icon="@mipmap/ic_launcher"
-            android:label="@string/ime_name"
+            android:label="${baltboardLabel}"
             android:launchMode="singleTask"
             android:roundIcon="@mipmap/ic_launcher_round"
             android:theme="@style/Theme.AskApp.NoTitle.NoActionBar"
@@ -106,14 +106,14 @@
         <activity
             android:name="com.anysoftkeyboard.ui.SendBugReportUiActivity"
             android:icon="@mipmap/ic_launcher"
-            android:label="@string/ime_name"
+            android:label="${baltboardLabel}"
             android:roundIcon="@mipmap/ic_launcher_round"
             android:theme="@style/Theme.AskApp.NoTitle" />
 
         <activity
             android:name="com.anysoftkeyboard.ui.VoiceInputNotInstalledActivity"
             android:icon="@mipmap/ic_launcher"
-            android:label="@string/ime_name"
+            android:label="${baltboardLabel}"
             android:roundIcon="@mipmap/ic_launcher_round"
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
 

@@ -58,4 +58,35 @@ public class BaltboardUserDictionaryStoreTest {
     }
     return -1;
   }
+
+  @Test public void failedRenamePreservesBothFrequenciesAndOtherLocales() {
+    Context context = getApplicationContext();
+    Assert.assertTrue(BaltboardUserDictionaryStore.addWord(context, "lt", "vienas", 100));
+    Assert.assertTrue(BaltboardUserDictionaryStore.addWord(context, "lt", "du", 180));
+    Assert.assertTrue(BaltboardUserDictionaryStore.addWord(context, "en", "vienas", 140));
+    Assert.assertFalse(BaltboardUserDictionaryStore.updateWord(context, "lt", "vienas", "a".repeat(80), 12));
+    Assert.assertFalse(BaltboardUserDictionaryStore.updateWord(context, "lt", "dingęs", "du", 10));
+    Assert.assertFalse(BaltboardUserDictionaryStore.updateWord(context, "lt", "vienas", "du", 10));
+    Assert.assertFalse(BaltboardUserDictionaryStore.updateWord(context, "lt", "dingęs", "naujas", 10));
+    var words = BaltboardUserDictionaryStore.loadWords(context);
+    Assert.assertEquals(-1, indexOf(words, "naujas", "lt"));
+    Assert.assertEquals(100, words.get(indexOf(words, "vienas", "lt")).frequency);
+    Assert.assertEquals(180, words.get(indexOf(words, "du", "lt")).frequency);
+    BaltboardUserDictionaryStore.deleteWord(context, "lt", "vienas");
+    words = BaltboardUserDictionaryStore.loadWords(context);
+    Assert.assertEquals(140, words.get(indexOf(words, "vienas", "en")).frequency);
+  }
+
+  @Test public void foldedSearchKeepsOriginalSpellingAndOrderAtScale() {
+    var words = new java.util.ArrayList<BaltboardUserDictionaryStore.SavedWord>();
+    for (int size : new int[] {100, 1000, 10000}) {
+      while (words.size() < size) {
+        words.add(new BaltboardUserDictionaryStore.SavedWord("Ąžuolas" + words.size(), "lt", 128));
+      }
+      var result = BaltboardUserDictionaryStore.filter(words, " AZUOlas9 ");
+      Assert.assertEquals((size - 1) / 9, result.size());
+      Assert.assertEquals("Ąžuolas9", result.get(0).word);
+      Assert.assertTrue(BaltboardUserDictionaryStore.filter(words, "beržas").isEmpty());
+    }
+  }
 }

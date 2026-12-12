@@ -11,6 +11,7 @@ import de.triplet.simpleprovider.AbstractProvider;
 import de.triplet.simpleprovider.Column;
 import de.triplet.simpleprovider.Table;
 import java.util.Collection;
+import lt.klaviatura.advanced.BaltboardUserDictionaryStore;
 import org.junit.After;
 import org.junit.Assert;
 import org.junit.Before;
@@ -44,6 +45,29 @@ public class AndroidUserDictionaryTest {
   public void tearDown() {
     mProviderController.shutdown();
     TestRxSchedulers.drainAllTasks();
+  }
+
+  @Test
+  public void editingAndDeletingAreScopedToOneLanguage() {
+    com.anysoftkeyboard.prefs.DirectBootAwareSharedPreferences.create(getApplicationContext())
+        .edit().putBoolean("settings_key_always_use_fallback_user_dictionary", false).apply();
+    mProvider.addRow(10, "Dude", 12, "lt");
+    var context = getApplicationContext();
+    Assert.assertTrue(BaltboardUserDictionaryStore.updateWord(context, "en", "Dude", "Friend", 17));
+    Assert.assertFalse(BaltboardUserDictionaryStore.updateWord(context, "en", "Friend", "Dudess", 17));
+    try (var cursor = context.getContentResolver().query(UserDictionary.Words.CONTENT_URI,
+        new String[] {"frequency"}, "word=? AND locale=?", new String[] {"Friend", "en"}, null)) {
+      Assert.assertTrue(cursor.moveToFirst());
+      Assert.assertEquals(17, cursor.getInt(0));
+    }
+    mProvider.addRow(11, "Friend", 30, "lt");
+    BaltboardUserDictionaryStore.deleteWord(context, "en", "Friend");
+    try (var cursor = context.getContentResolver().query(UserDictionary.Words.CONTENT_URI,
+        new String[] {"locale"}, "word=?", new String[] {"Friend"}, null)) {
+      Assert.assertEquals(1, cursor.getCount());
+      Assert.assertTrue(cursor.moveToFirst());
+      Assert.assertEquals("lt", cursor.getString(0));
+    }
   }
 
   @Test

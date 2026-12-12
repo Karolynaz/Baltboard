@@ -1,6 +1,8 @@
 package lt.klaviatura.advanced;
 
 import android.content.Context;
+import android.content.ContentValues;
+import android.provider.UserDictionary.Words;
 import android.text.TextUtils;
 import androidx.annotation.NonNull;
 import com.anysoftkeyboard.dictionaries.BTreeDictionary;
@@ -29,14 +31,19 @@ public final class BaltboardUserDictionaryStore {
     @NonNull public final String locale;
     public final int frequency;
 
+    final String searchKey;
+
     public SavedWord(@NonNull String word, @NonNull String locale, int frequency) {
       this.word = word;
+      searchKey = LithuanianDiacritics.foldString(word);
       this.locale = locale;
       this.frequency = frequency;
     }
   }
 
   private interface WordCollector {
+    boolean save(String original, String word, int frequency);
+
     @NonNull
     List<SavedWord> getCollectedWords();
   }
@@ -95,38 +102,29 @@ public final class BaltboardUserDictionaryStore {
     return words;
   }
 
-  /** Adds or replaces a word in the personal dictionary for the specified locale. */
-  public static void addWord(
-      @NonNull Context context, @NonNull String locale, @NonNull String word, int frequency) {
-    final String trimmed = word.trim();
-    if (trimmed.isEmpty()) return;
-    final UserDictionary dictionary = new UserDictionary(context.getApplicationContext(), locale);
-    try {
-      dictionary.loadDictionary();
-      dictionary.deleteWord(trimmed);
-      dictionary.addWord(trimmed, frequency);
-    } finally {
-      dictionary.close();
+  static List<SavedWord> filter(List<SavedWord> words, String query) {
+    String key = LithuanianDiacritics.foldString(query.trim());
+    if (key.isEmpty()) return words;
+    List<SavedWord> matches = new ArrayList<>();
+    for (SavedWord word : words) {
+      if (word.searchKey.contains(key)) matches.add(word);
     }
+    return matches;
   }
 
-  /** Updates an existing word in the personal dictionary for the specified locale. */
-  public static void updateWord(
-      @NonNull Context context,
-      @NonNull String locale,
-      @NonNull String oldWord,
-      @NonNull String newWord,
-      int frequency) {
-    final String trimmed = newWord.trim();
-    if (trimmed.isEmpty()) return;
-    final UserDictionary dictionary = new UserDictionary(context.getApplicationContext(), locale);
+  public static boolean addWord(Context context, String locale, String word, int frequency) {
+    return updateWord(context, locale, null, word, frequency);
+  }
+
+  public static boolean updateWord(
+      Context context, String locale, String oldWord, String newWord, int frequency) {
+    String trimmed = newWord.trim();
+    if (trimmed.isEmpty()) return false;
+    InspectableUserDictionary dictionary =
+        new InspectableUserDictionary(context.getApplicationContext(), locale);
     try {
       dictionary.loadDictionary();
-      dictionary.deleteWord(oldWord);
-      if (!oldWord.equals(trimmed)) {
-        dictionary.deleteWord(trimmed);
-      }
-      dictionary.addWord(trimmed, frequency);
+      return dictionary.save(oldWord, trimmed, Math.max(1, Math.min(255, frequency)));
     } finally {
       dictionary.close();
     }
@@ -150,6 +148,11 @@ public final class BaltboardUserDictionaryStore {
     InspectableUserDictionary(@NonNull Context context, @NonNull String locale) {
       super(context, locale);
       mLocale = locale;
+    }
+
+    boolean save(String original, String word, int frequency) {
+      return getActualDictionary() instanceof WordCollector collector
+          && collector.save(original, word, frequency);
     }
 
     @NonNull
@@ -185,6 +188,30 @@ public final class BaltboardUserDictionaryStore {
     }
 
     @Override
+    public boolean save(String original, String word, int frequency) {
+      if (word.length() >= getMaxWordLength()) return false;
+      ContentValues values = new ContentValues();
+      values.put(Words.FREQUENCY, frequency);
+      final String filter = "word=? AND locale=?";
+      final var resolver = mContext.getContentResolver();
+      if (original == null) {
+        if (resolver.update(Words.CONTENT_URI, values, filter, new String[] {word, mLocale}) > 0) {
+          return true;
+        }
+        values.put(Words.WORD, word);
+        values.put(Words.LOCALE, mLocale);
+        values.put(Words.APP_ID, 0);
+        return resolver.insert(Words.CONTENT_URI, values) != null;
+      }
+      // Never destroy a second provider entry when a rename would collide.
+      for (SavedWord entry : mWords) {
+        if (!word.equals(original) && word.equals(entry.word)) return false;
+      }
+      values.put(Words.WORD, word);
+      return resolver.update(Words.CONTENT_URI, values, filter, new String[] {original, mLocale}) == 1;
+    }
+
+    @Override
     protected void readWordsFromActualStorage(WordReadListener listener) {
       mWords.clear();
       super.readWordsFromActualStorage(
@@ -211,6 +238,11 @@ public final class BaltboardUserDictionaryStore {
     InspectableFallbackUserDictionary(Context context, @NonNull String locale) {
       super(context, locale);
       mLocale = locale;
+    }
+
+    @Override
+    public boolean save(String original, String word, int frequency) {
+      return saveStoredWord(original, word, frequency);
     }
 
     @Override

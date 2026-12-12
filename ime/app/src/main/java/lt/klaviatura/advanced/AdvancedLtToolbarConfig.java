@@ -24,8 +24,8 @@ public final class AdvancedLtToolbarConfig {
   public static final String ACTION_TEXT_EDIT = "text_edit";
   public static final String ACTION_UNDO = "undo";
 
-  private static final String PREF_ORDER = "toolbar_left_order";
-  private static final String PREF_ENABLED_PREFIX = "toolbar_enabled_";
+  static final String PREF_ORDER = "toolbar_left_order";
+  static final String PREF_ENABLED_PREFIX = "toolbar_enabled_";
 
   public static final List<String> DEFAULT_LEFT_ORDER =
       Collections.unmodifiableList(

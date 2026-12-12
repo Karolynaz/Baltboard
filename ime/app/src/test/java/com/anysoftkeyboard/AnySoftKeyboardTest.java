@@ -188,15 +188,16 @@ public class AnySoftKeyboardTest {
 
   @Test
   @Config(sdk = 32)
-  public void glassRequestsSystemBlurAndFullscreenKeepsWindowTransparentWithoutGlass() {
+  public void glassKeepsHostAppSharpAndFullscreenTransparent() {
     final SoftKeyboard keyboard = mAnySoftKeyboardUnderTest.create().get();
     final var window = keyboard.getWindow().getWindow();
     final var prefs = DirectBootAwareSharedPreferences.create(keyboard);
     final String glassKey = keyboard.getString(R.string.settings_key_baltboard_glass);
     prefs.edit().putBoolean(glassKey, true).apply();
     keyboard.onConfigureWindow(window, false, false);
-    Assert.assertTrue(window.getAttributes().getBlurBehindRadius() > 0);
-    Assert.assertTrue((window.getAttributes().flags & WindowManager.LayoutParams.FLAG_BLUR_BEHIND) != 0);
+    Assert.assertEquals(0, window.getAttributes().getBlurBehindRadius());
+    Assert.assertEquals(0, window.getAttributes().flags & WindowManager.LayoutParams.FLAG_BLUR_BEHIND);
+    Assert.assertEquals(PixelFormat.TRANSLUCENT, window.getAttributes().format);
 
     prefs.edit().putBoolean(glassKey, false).apply();
     keyboard.onConfigureWindow(window, true, false);
