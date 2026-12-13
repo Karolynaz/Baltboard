@@ -1120,12 +1120,13 @@ public abstract class AnySoftKeyboard extends AnySoftKeyboardColorizeNavBar {
     if (mGlobalSelectionStartPositionDangerous == mGlobalCursorPositionDangerous) return;
     final ExtractedText et = getExtractedText();
     if (et == null) return;
-    final int selectionStart = et.selectionStart;
-    final int selectionEnd = et.selectionEnd;
+    final int selectionStart = Math.min(et.selectionStart, et.selectionEnd);
+    final int selectionEnd = Math.max(et.selectionStart, et.selectionEnd);
 
     // https://github.com/AnySoftKeyboard/AnySoftKeyboard/issues/2481
     // the host app may report -1 as indexes (when nothing is selected)
-    if (et.text == null || selectionStart == selectionEnd || selectionEnd < 0 || selectionStart < 0)
+    if (et.text == null || selectionStart == selectionEnd || selectionStart < 0
+        || selectionEnd > et.text.length() || et.startOffset < 0)
       return;
     final CharSequence selectedText = et.text.subSequence(selectionStart, selectionEnd);
 
@@ -1164,9 +1165,12 @@ public abstract class AnySoftKeyboard extends AnySoftKeyboardColorizeNavBar {
           mTextCapitalizerWorkspace.append(selectedTextString.toLowerCase(locale));
         }
       }
-      ic.setComposingText(mTextCapitalizerWorkspace.toString(), 0);
+      ic.finishComposingText();
+      if (ic.commitText(mTextCapitalizerWorkspace.toString(), 1)) {
+        int start = et.startOffset + selectionStart;
+        ic.setSelection(start, start + mTextCapitalizerWorkspace.length());
+      }
       ic.endBatchEdit();
-      ic.setSelection(selectionStart, selectionEnd);
     }
   }
 
@@ -1175,12 +1179,13 @@ public abstract class AnySoftKeyboard extends AnySoftKeyboardColorizeNavBar {
     if (ic == null) return;
     final ExtractedText et = getExtractedText();
     if (et == null) return;
-    final int selectionStart = et.selectionStart;
-    final int selectionEnd = et.selectionEnd;
+    final int selectionStart = Math.min(et.selectionStart, et.selectionEnd);
+    final int selectionEnd = Math.max(et.selectionStart, et.selectionEnd);
 
     // https://github.com/AnySoftKeyboard/AnySoftKeyboard/issues/2481
     // the host app may report -1 as indexes (when nothing is selected)
-    if (et.text == null || selectionStart == selectionEnd || selectionEnd < 0 || selectionStart < 0)
+    if (et.text == null || selectionStart == selectionEnd || selectionStart < 0
+        || selectionEnd > et.text.length() || et.startOffset < 0)
       return;
     final CharSequence selectedText = et.text.subSequence(selectionStart, selectionEnd);
 
@@ -1189,9 +1194,12 @@ public abstract class AnySoftKeyboard extends AnySoftKeyboardColorizeNavBar {
       char[] prefixChars = Character.toChars(prefix);
       outputText.append(prefixChars).append(selectedText).append(Character.toChars(postfix));
       ic.beginBatchEdit();
-      ic.commitText(outputText.toString(), 0);
+      ic.finishComposingText();
+      if (ic.commitText(outputText.toString(), 1)) {
+        int start = et.startOffset + selectionStart + prefixChars.length;
+        ic.setSelection(start, start + selectedText.length());
+      }
       ic.endBatchEdit();
-      ic.setSelection(selectionStart + prefixChars.length, selectionEnd + prefixChars.length);
     }
   }
 

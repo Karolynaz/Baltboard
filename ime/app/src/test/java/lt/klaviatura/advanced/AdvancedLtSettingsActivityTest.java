@@ -145,13 +145,9 @@ public class AdvancedLtSettingsActivityTest {
       Assert.assertEquals(
           AdvancedLtTheme.STEVE_LIGHT,
           AnyApplication.getKeyboardThemeFactory(activity).getEnabledAddOn().getId());
-      final SwitchCompat glass = activity.findViewById(R.id.advanced_lt_glass);
-      Assert.assertFalse(glass.isChecked());
-      glass.setChecked(true);
       activity.getOnBackPressedDispatcher().onBackPressed();
       activity.findViewById(R.id.advanced_lt_settings_themes).performClick();
       Assert.assertTrue(((SwitchCompat) activity.findViewById(R.id.advanced_lt_ios_style)).isChecked());
-      Assert.assertTrue(((SwitchCompat) activity.findViewById(R.id.advanced_lt_glass)).isChecked());
     }
   }
 

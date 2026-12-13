@@ -88,36 +88,19 @@ public final class AdvancedLtTheme {
     if (MATERIAL_YOU_DARK.equals(id)) return context.getColor(R.color.material_you_dark_accent);
     return context.getColor(isDay(context) ? R.color.advanced_lt_pressed_color : R.color.advanced_lt_pressed_light_color);
   }
-  public static boolean usesGlass(Context context) {
-    return com.anysoftkeyboard.prefs.DirectBootAwareSharedPreferences.create(context)
-        .getBoolean(context.getString(R.string.settings_key_baltboard_glass), false);
-  }
-
   public static int panelSurface(Context context) {
-    return usesGlass(context) ? Color.TRANSPARENT : surface(context);
+    return surface(context);
   }
 
-  public static GradientDrawable glassBackground(Context context, boolean blurred) {
-    final int color = surface(context);
-    final int tint = color & 0x00ffffff;
-    final GradientDrawable glass = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-        blurred
-            ? new int[] {0x99000000 | tint, 0xc2000000 | tint}
-            : new int[] {color, color});
-    final float radius = 18 * context.getResources().getDisplayMetrics().density;
-    glass.setCornerRadii(new float[] {radius, radius, radius, radius, 0, 0, 0, 0});
-    return glass;
-  }
   public static GradientDrawable fade(Context context) {
     int color = surface(context);
-    if (usesGlass(context)) color = (color & 0x00ffffff) | 0x66000000;
     return new GradientDrawable(GradientDrawable.Orientation.BOTTOM_TOP,
         new int[] {color, (color & 0x00ffffff) | (Color.alpha(color) * 9 / 10 << 24), color & 0x00ffffff});
   }
   public static GradientDrawable rounded(Context context, boolean selected) {
     GradientDrawable shape = new GradientDrawable();
     int fill = card(context);
-    shape.setColor(usesGlass(context) ? (fill & 0x00ffffff) | 0xcc000000 : fill);
+    shape.setColor(fill);
     shape.setCornerRadius(16 * context.getResources().getDisplayMetrics().density);
     shape.setStroke(Math.round(context.getResources().getDisplayMetrics().density),
         selected ? accent(context) : (isDay(context) ? Color.LTGRAY : Color.GRAY));

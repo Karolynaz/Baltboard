@@ -5,7 +5,10 @@ cd "$(dirname "$0")/.."
 "${GRADLE_BIN:-./gradlew}" --max-workers=4 --console=plain --continue \
   :ime:app:assemblePersonal :ime:app:testDebugUnitTest \
   --tests 'lt.klaviatura.advanced.*' \
-  --tests 'com.menny.android.anysoftkeyboard.KeyboardBackdropTest' \
+  --tests 'com.anysoftkeyboard.ime.AnySoftKeyboardExistingWordTest' \
+  --tests 'com.anysoftkeyboard.AnySoftKeyboardSelectionModificationTest' \
+  --tests 'com.anysoftkeyboard.AnySoftKeyboardTypingCorruptionTest' \
+  --tests 'com.anysoftkeyboard.ime.AnySoftKeyboardSuggestionsTest' \
   --tests 'com.anysoftkeyboard.AnySoftKeyboardTest' \
   --tests 'com.anysoftkeyboard.ime.AnySoftKeyboardClipboardTest' \
   --tests 'com.anysoftkeyboard.dictionaries.content.AndroidUserDictionaryTest' \

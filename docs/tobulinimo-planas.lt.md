@@ -4,13 +4,14 @@ Peržiūros pagrindas – 2.0.60, Git versija `6f3913c`. Apimtis – klaviatūro
 
 ## Įgyvendinta šioje pataisoje
 
-- **Matinis stiklas.** `AnySoftKeyboardBase.updateSoftInputWindowLayoutParameters` išplečia įvesties langą per ekraną. Ankstesnis `FLAG_BLUR_BEHIND` veikė už viso lango, o tankus atspalvis slėpė efektą. Dabar `KeyboardBackdrop` prašo sistemos sulieti tik klaviatūros dydžio sluoksnį. Klavišai ir užrašai piešiami virš jo. Kai sistema suliejimą išjungia, naudojamas vientisas temos fonas. Išsaugotas ankstesnis nustatymo raktas.
+- **Vientisas fonas.** Nuo 2.1.2 pašalintas matinis stiklas, jo pagalbinis langas ir jungiklis. Ankstesnė nuostata ignoruojama.
+- **Pažymėto teksto keitimas.** Užbaigiamas ankstesnio žodžio redagavimas, net jei pranešimas apie pažymėjimą vėluoja. Keičiant raidžių dydį ir įterpiant skliaustus įvertinama pažymėjimo kryptis ir redaktoriaus pateiktos ištraukos pradžia.
 - **Spartieji nustatymai.** Ilgai paspaudus krumpliaratį, `QuickSettingsView` rodo tris eilutes. Etiketei skirta kairė pusė, jungikliui – dešinė. Visa eilutė aktyvi. Įjungus kitą ranką, ankstesnis pasirinkimas išsijungia. Išjungus pasirinktą ranką grąžinamas įprastas plotis. Padalijimo parinktis skirta plačiam horizontaliam langui.
 
 ### Patikra telefone prieš leidimą
 
-1. „Android 12“ ar naujesniame telefone atverti programą su kontrastingu, po klaviatūra besitęsiančiu fonu. Palyginti įjungtą ir išjungtą efektą. Po klavišais turi likti spalvų dėmės be smulkių detalių. Virš klaviatūros tekstas turi likti ryškus. Kai programa savo turinį sutalpina virš klaviatūros, po ja gali būti tik vienspalvis fonas.
-2. Patikrinti šviesią ir tamsią temas, ekrano pasukimą, viso ekrano redagavimą, iškarpinę, AI skydelį ir klaviatūros uždarymą. Suliejimo sritis turi sekti klaviatūros ribas ir užsidarius išnykti. Patikrinti sisteminį suliejimo išjungimą ir senesnį įrenginį.
+1. Parašyti „vienas du trys“, pažymėti „vienas“ ir tuoj pat įvesti „ąžuolas“. Patikrinti, kad liko „ąžuolas du trys“, o žymeklis yra už „ąžuolas“. Pakartoti pažymint vidurinį žodį abiem kryptimis, įjungus ir išjungus pasiūlymus.
+2. Patikrinti šviesią ir tamsią temas, ekrano pasukimą, viso ekrano redagavimą, iškarpinę ir AI skydelį. Ankstesnėje versijoje įjungus permatomumą ir atnaujinus programą, po klavišais neturi matytis kitos programos turinio.
 3. Patikrinti siaurą ekraną, 200 % šriftą ir „TalkBack“. Visi trys pavadinimai turi būti perskaitomi, būsenos paskelbiamos, paskutinė eilutė pasiekiama slenkant. Pakeisti ranką dukart, išjungti, perjungti padalijimą, užverti ir vėl atverti meniu. Patikrinti būsenas po proceso paleidimo iš naujo.
 
 ## Įgyvendinti plano darbai

@@ -15,8 +15,8 @@ apply plugin: 'androidx.navigation.safeargs'
 
 android {
     defaultConfig {
-        // Display the first 2.1 release without the internal build counter.
-        if (versionName == "2.1.62") versionName "2.1"
+        // Keep the public patch number separate from the Android build counter.
+        if (versionName == "2.1.64") versionName "2.1.2"
         //adding additional fields to the BuildConfig class.
         String support_email_address = System.getenv("ANYSOFTKEYBOARD_CRASH_REPORT_EMAIL")
         println 'crash report email is: ' + support_email_address

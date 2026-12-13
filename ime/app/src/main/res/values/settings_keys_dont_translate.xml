@@ -348,7 +348,6 @@
     <string name="settings_key_zoom_percent_in_portrait">settings_key_zoom_percent_in_portrait</string>
     <string name="settings_key_baltboard_wider_key_spacing">settings_key_baltboard_wider_key_spacing</string>
     <string name="settings_key_baltboard_split_wide_keyboard">settings_key_baltboard_split_wide_keyboard</string>
-    <string name="settings_key_baltboard_glass">settings_key_baltboard_glass</string>
     <string name="settings_key_baltboard_backspace_swipe_delete">settings_key_baltboard_backspace_swipe_delete</string>
     <string name="settings_key_baltboard_number_row_mode">settings_key_baltboard_number_row_mode</string>
     <string name="settings_key_baltboard_lt_layout_variant">settings_key_baltboard_lt_layout_variant</string>

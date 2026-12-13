@@ -3,7 +3,6 @@ package lt.klaviatura.advanced;
 import static androidx.test.core.app.ApplicationProvider.getApplicationContext;
 
 import android.content.Context;
-import android.graphics.Color;
 import android.view.View;
 import android.widget.Switch;
 import com.anysoftkeyboard.AnySoftKeyboardRobolectricTestRunner;
@@ -62,17 +61,5 @@ public class QuickSettingsViewTest {
     right.performClick();
     Assert.assertEquals(Arrays.asList(CondenseType.CompactToRight, CondenseType.None), hands);
     Assert.assertEquals(Arrays.asList(false), split);
-  }
-
-  @Test
-  @Config(sdk = 32)
-  public void fallbackHidesSharpContentWhileBlurredGlassLetsColorThrough() {
-    Context context = getApplicationContext();
-    for (int color : AdvancedLtTheme.glassBackground(context, false).getColors()) {
-      Assert.assertEquals(255, Color.alpha(color));
-    }
-    for (int color : AdvancedLtTheme.glassBackground(context, true).getColors()) {
-      Assert.assertTrue(Color.alpha(color) < 255);
-    }
   }
 }

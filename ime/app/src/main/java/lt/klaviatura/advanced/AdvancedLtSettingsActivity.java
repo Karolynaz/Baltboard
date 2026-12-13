@@ -411,15 +411,7 @@ public final class AdvancedLtSettingsActivity extends AppCompatActivity {
       }
     });
     content.addView(choices, sectionParams());
-    final SharedPreferences preferences = keyboardPreferences();
-    final String glassKey = getString(R.string.settings_key_baltboard_glass);
-    content.addView(card(style, materialRow, switchRow(
-        tr("Matinio stiklo fonas", "Frosted glass background"),
-        tr("Sulieja foną po klaviatūra, kai įrenginys palaiko šį efektą („Android 12“ ar naujesnė versija).",
-            "Blurs the area behind the keyboard on supported devices running Android 12 or later."),
-        preferences.getBoolean(glassKey, false),
-        R.id.advanced_lt_glass,
-        (ignored, checked) -> preferences.edit().putBoolean(glassKey, checked).apply())));
+    content.addView(card(style, materialRow));
     addTestInputCard(content);
     addBottomSpace(content);
   }

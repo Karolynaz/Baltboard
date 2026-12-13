@@ -35,7 +35,6 @@ public class KeyboardViewContainerView extends ViewGroup implements ThemeableChi
   private final List<View> mStripActionViews = new ArrayList<>();
   private boolean mShowActionStrip = true;
   private boolean mUpdatingActionStrip;
-  private boolean mGlassBackground;
   private InputViewBinder mStandardKeyboardView;
   private CandidateView mCandidateView;
   private OnKeyboardActionListener mKeyboardActionListener;
@@ -291,25 +290,6 @@ public class KeyboardViewContainerView extends ViewGroup implements ThemeableChi
     if (child instanceof ThemeableChild c && mKeyboardTheme != null) {
       c.setKeyboardTheme(mKeyboardTheme);
       c.setThemeOverlay(mOverlayData);
-    }
-    if (mGlassBackground) setKeySurfaceAlpha(child, 0);
-  }
-
-  public void setGlassBackground(@androidx.annotation.Nullable android.graphics.drawable.Drawable glass) {
-    final boolean enabled = glass != null;
-    if (!enabled && !mGlassBackground) return;
-    mGlassBackground = enabled;
-    if (enabled) setBackground(glass);
-    else setBackgroundResource(R.drawable.ask_wallpaper);
-    for (int index = 0; index < getChildCount(); index++) {
-      setKeySurfaceAlpha(getChildAt(index), enabled ? 0 : 255);
-    }
-  }
-
-  private static void setKeySurfaceAlpha(View child, int alpha) {
-    if ((child.getId() == R.id.AnyKeyboardMainView || child.getId() == R.id.candidate_view)
-        && child.getBackground() != null) {
-      child.getBackground().mutate().setAlpha(alpha);
     }
   }
 

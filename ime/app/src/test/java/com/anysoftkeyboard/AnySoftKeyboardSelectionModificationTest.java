@@ -9,6 +9,23 @@ import org.junit.runner.RunWith;
 public class AnySoftKeyboardSelectionModificationTest extends AnySoftKeyboardBaseTest {
 
   @Test
+  public void wrapReversedSelectionInPartialEditorText() {
+    TestInputConnection connection = getCurrentTestInputConnection();
+    connection.commitText("one two three", 1);
+    mAnySoftKeyboardUnderTest.setSelectedText(4, 7, true);
+    final var snapshot = connection.getCurrentState();
+    snapshot.startOffset = 4;
+    snapshot.text = "two three";
+    snapshot.selectionStart = 3;
+    snapshot.selectionEnd = 0;
+    org.mockito.Mockito.doReturn(snapshot).when(connection)
+        .getExtractedText(org.mockito.Mockito.any(), org.mockito.Mockito.eq(0));
+    mAnySoftKeyboardUnderTest.simulateKeyPress('"', false);
+    Assert.assertEquals("one \"two\" three", connection.getCurrentTextInInputConnection());
+    Assert.assertEquals("two", connection.getSelectedText(0).toString());
+  }
+
+  @Test
   public void testCapitalizeEntireInput() {
     final String initialText = "this should all he caps";
     final String upperCaseText = "THIS SHOULD ALL HE CAPS";

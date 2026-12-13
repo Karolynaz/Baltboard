@@ -558,7 +558,13 @@ public abstract class AnySoftKeyboardSuggestions extends AnySoftKeyboardKeyboard
       mSelectedWord = null;
       clearSuggestions();
     }
-    if (!restoreExistingWordComposingRegion(getCurrentInputConnection())) {
+    final InputConnection connection = getCurrentInputConnection();
+    // A user selection can reach the editor before onUpdateSelection reaches the IME.
+    // Existing words already check the live selection in restoreExistingWordComposingRegion.
+    final boolean selectedWhileTyping =
+        mExistingWordStart < 0 && !mWord.isEmpty() && connection != null
+            && !TextUtils.isEmpty(connection.getSelectedText(0));
+    if (selectedWhileTyping || !restoreExistingWordComposingRegion(connection)) {
       // A delayed selection callback must never let an old composer overwrite another word.
       abortCorrectionAndResetPredictionState(false);
     }
@@ -916,10 +922,16 @@ public abstract class AnySoftKeyboardSuggestions extends AnySoftKeyboardKeyboard
   }
 
   private void updateSelectedWord(int start, int end) {
-    // Keep the editor's selection intact while displaying corrections.
+    // Some editors omit the candidate range even while our last word is composing.
+    final boolean composing = !mWord.isEmpty()
+        || (mGlobalCandidateStartPositionDangerous >= 0
+            && mGlobalCandidateEndPositionDangerous > mGlobalCandidateStartPositionDangerous);
     resetPredictionState(false);
     final InputConnection connection = getCurrentInputConnection();
-    if (connection == null || end - start > 256) return;
+    if (connection == null) return;
+    // Resetting our composer alone leaves the old span active in Android editors.
+    if (composing) connection.finishComposingText();
+    if (end - start > 256) return;
     CharSequence selected = connection.getSelectedText(0);
     if (TextUtils.isEmpty(selected)) selected = extractedSelection(connection, start, end);
     if (selected == null || selected.length() != end - start) return;

@@ -25,7 +25,6 @@ import android.content.res.Configuration;
 import android.graphics.PixelFormat;
 import android.graphics.drawable.Drawable;
 import android.net.Uri;
-import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.text.TextUtils;
@@ -99,7 +98,6 @@ public class SoftKeyboard extends PublicNotices {
   private long mInputSessionId;
   private final Handler mClipboardHintHandler = new Handler(Looper.getMainLooper());
   private long mConsumedClipboardTimestamp;
-  private KeyboardBackdrop mBackdrop;
   private PopupWindow mQuickSettings;
   private Window mTransparentWindow;
   private Drawable mOpaqueWindowBackground;
@@ -160,7 +158,6 @@ public class SoftKeyboard extends PublicNotices {
   @Override
   public void onDestroy() {
     dismissQuickSettings();
-    closeBackdrop();
     mClipboardHintHandler.removeCallbacks(mRefreshClipboardHint);
     mInputSessionId++;
     if (mGeminiClient != null) mGeminiClient.close();
@@ -176,7 +173,6 @@ public class SoftKeyboard extends PublicNotices {
   @Override
   public View onCreateInputView() {
     dismissQuickSettings();
-    closeBackdrop();
     detachToolbar();
     final View container = super.onCreateInputView();
     if (!BuildConfig.TESTING_BUILD && getInputView() instanceof View keyboard) {
@@ -218,47 +214,16 @@ public class SoftKeyboard extends PublicNotices {
     }
   }
 
-  private void updateGlassBackground() {
-    if (getWindow() == null || getWindow().getWindow() == null) return;
-    final Window window = getWindow().getWindow();
-    final boolean glass = AdvancedLtTheme.usesGlass(this);
-    updateWindowBackground(window, isFullscreenMode(), glass);
-    final var container = getInputViewContainer();
-    if (container == null) return;
-    if (glass && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-      if (mBackdrop == null) {
-        mBackdrop = new KeyboardBackdrop(container, window.getWindowManager());
-      } else {
-        mBackdrop.refresh();
-      }
-    } else {
-      closeBackdrop();
-      container.setGlassBackground(glass ? AdvancedLtTheme.glassBackground(this, false) : null);
-    }
-  }
-
-  private void closeBackdrop() {
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && mBackdrop != null) {
-      mBackdrop.close();
-      mBackdrop = null;
-    }
-  }
-
   @Override
   public void onConfigureWindow(Window window, boolean fullscreen, boolean candidatesOnly) {
     super.onConfigureWindow(window, fullscreen, candidatesOnly);
-    updateWindowBackground(window, fullscreen, AdvancedLtTheme.usesGlass(this));
-  }
-
-  private void updateWindowBackground(Window window, boolean fullscreen, boolean glass) {
-    final boolean transparent = fullscreen || glass;
-    if (transparent && mTransparentWindow != window) {
+    if (fullscreen && mTransparentWindow != window) {
       mTransparentWindow = window;
       mOpaqueWindowBackground = window.getDecorView().getBackground();
       mOpaqueWindowFormat = window.getAttributes().format;
       window.setBackgroundDrawableResource(android.R.color.transparent);
       window.setFormat(PixelFormat.TRANSLUCENT);
-    } else if (!transparent && mTransparentWindow == window) {
+    } else if (!fullscreen && mTransparentWindow == window) {
       window.setBackgroundDrawable(mOpaqueWindowBackground);
       window.setFormat(mOpaqueWindowFormat);
       mOpaqueWindowBackground = null;
@@ -284,7 +249,6 @@ public class SoftKeyboard extends PublicNotices {
       reloadClipboardHistory();
     }
     mLoadedSnippetsVersion = snippetsVersion;
-    updateGlassBackground();
     mAdvancedLtToolbar.setAiLongClickAction(this::showAiPresetsMenu);
     mAdvancedLtToolbar.applyConfig(this);
     mAdvancedLtToolbar.setIncognitoActive(getSuggest().isIncognitoMode());
@@ -315,7 +279,6 @@ public class SoftKeyboard extends PublicNotices {
   @Override
   public void onFinishInputView(boolean finishingInput) {
     dismissQuickSettings();
-    closeBackdrop();
     mClipboardHintHandler.removeCallbacks(mRefreshClipboardHint);
     mInputSessionId++;
     closeSearchStrip(false);
@@ -747,7 +710,6 @@ public class SoftKeyboard extends PublicNotices {
   @Override
   protected void onThemeChanged(@NonNull com.anysoftkeyboard.theme.KeyboardTheme theme) {
     super.onThemeChanged(theme);
-    if (!BuildConfig.TESTING_BUILD) updateGlassBackground();
     if (mSearchStripView != null) mSearchStripView.refreshTheme();
     if (mTextEditView != null) mTextEditView.refreshTheme();
     if (mAdvancedLtClipboardView != null) mAdvancedLtClipboardView.refreshTheme();

@@ -289,7 +289,9 @@ public class TestInputConnection extends BaseInputConnection {
       final CharSequence text, final boolean asComposing, final int newCursorPosition) {
     Preconditions.checkNotNull(text);
     int[] composedTextRange;
-    if (mCursorPosition != mSelectionEndPosition) {
+    // Android BaseInputConnection replaces an active composing span before a selection.
+    if (mInputText.getSpanStart(mCurrentComposingSpan) < 0
+        && mCursorPosition != mSelectionEndPosition) {
       composedTextRange = new int[] {mCursorPosition, mSelectionEndPosition};
     } else {
       composedTextRange = Preconditions.checkNotNull(findComposedText());

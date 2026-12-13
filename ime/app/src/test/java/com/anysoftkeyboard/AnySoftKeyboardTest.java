@@ -108,7 +108,7 @@ public class AnySoftKeyboardTest {
     AnyApplication.getKeyboardThemeFactory(keyboard).setAddOnEnabled(AdvancedLtTheme.NIGHT, true);
     DirectBootAwareSharedPreferences.create(keyboard)
         .edit()
-        .putBoolean(keyboard.getString(R.string.settings_key_baltboard_glass), true)
+        .putBoolean("settings_key_baltboard_glass", true)
         .putString(keyboard.getString(R.string.settings_key_fullscreen_editor_theme), "light")
         .apply();
 
@@ -188,16 +188,17 @@ public class AnySoftKeyboardTest {
 
   @Test
   @Config(sdk = 32)
-  public void glassKeepsHostAppSharpAndFullscreenTransparent() {
+  public void legacyGlassPreferenceDoesNotChangeWindowFormat() {
     final SoftKeyboard keyboard = mAnySoftKeyboardUnderTest.create().get();
     final var window = keyboard.getWindow().getWindow();
     final var prefs = DirectBootAwareSharedPreferences.create(keyboard);
-    final String glassKey = keyboard.getString(R.string.settings_key_baltboard_glass);
+    final String glassKey = "settings_key_baltboard_glass";
+    int originalFormat = window.getAttributes().format;
     prefs.edit().putBoolean(glassKey, true).apply();
     keyboard.onConfigureWindow(window, false, false);
     Assert.assertEquals(0, window.getAttributes().getBlurBehindRadius());
     Assert.assertEquals(0, window.getAttributes().flags & WindowManager.LayoutParams.FLAG_BLUR_BEHIND);
-    Assert.assertEquals(PixelFormat.TRANSLUCENT, window.getAttributes().format);
+    Assert.assertEquals(originalFormat, window.getAttributes().format);
 
     prefs.edit().putBoolean(glassKey, false).apply();
     keyboard.onConfigureWindow(window, true, false);

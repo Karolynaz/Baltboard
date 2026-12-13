@@ -29,6 +29,42 @@ public class AnySoftKeyboardExistingWordTest extends AnySoftKeyboardBaseTest {
   }
 
   @Test
+  public void selectionWithoutCandidateOffsetsReplacesOnlyTheHighlightedText() {
+    mAnySoftKeyboardUnderTest.simulateTextTyping("one two three");
+    final TestInputConnection connection = getCurrentTestInputConnection();
+    connection.setSelection(4, 7);
+    mAnySoftKeyboardUnderTest.onUpdateSelection(13, 13, 4, 7, -1, -1);
+    Assert.assertEquals("two", connection.getSelectedText(0).toString());
+    Assert.assertEquals(connection.getCurrentState().candidateStart,
+        connection.getCurrentState().candidateEnd);
+    mAnySoftKeyboardUnderTest.simulateKeyPress('x', false);
+    Assert.assertEquals("one x three", connection.getCurrentTextInInputConnection());
+    Assert.assertEquals(5, connection.getCurrentStartPosition());
+  }
+
+  @Test
+  public void typingOverSelectionLeavesLastComposingWordAlone() {
+    TestInputConnection connection = editWord("one two three", 13);
+    connection.setSelection(4, 7);
+    mAnySoftKeyboardUnderTest.onUpdateSelection(13, 13, 4, 7, 8, 13);
+    mAnySoftKeyboardUnderTest.simulateKeyPress('x', false);
+    mAnySoftKeyboardUnderTest.simulateKeyPress('y', false);
+    Assert.assertEquals("one xy three", connection.getCurrentTextInInputConnection());
+    Assert.assertEquals(6, connection.getCurrentStartPosition());
+  }
+
+  @Test
+  public void typingBeforeSelectionCallbackDoesNotAppendToLastWord() {
+    mAnySoftKeyboardUnderTest.simulateTextTyping("one two three");
+    TestInputConnection connection = getCurrentTestInputConnection();
+    connection.setUpdateSelectionDelay(500);
+    connection.setSelection(0, 3);
+    mAnySoftKeyboardUnderTest.simulateKeyPress('x', false);
+    Assert.assertEquals("x two three", connection.getCurrentTextInInputConnection());
+    Assert.assertEquals(1, connection.getCurrentStartPosition());
+  }
+
+  @Test
   public void replacingFirstLetterDoesNotDuplicateSuffixAfterCompositionIsLost() {
     TestInputConnection connection = editWord("great game of the year.", 1);
     Assert.assertEquals("great", mAnySoftKeyboardUnderTest.getCurrentComposedWord().getTypedWord().toString());
