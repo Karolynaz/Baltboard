@@ -33,4 +33,9 @@
     <item type="id" name="advanced_lt_rewrite_body" />
     <item type="id" name="advanced_lt_settings_translate_languages" />
     <item type="id" name="advanced_lt_translate_languages_list" />
+    <item type="id" name="advanced_lt_api_key" />
+    <item type="id" name="advanced_lt_api_paste" />
+    <item type="id" name="advanced_lt_correction_prompt" />
+    <item type="id" name="advanced_lt_translation_prompt" />
+    <item type="id" name="advanced_lt_ai_save" />
 </resources>

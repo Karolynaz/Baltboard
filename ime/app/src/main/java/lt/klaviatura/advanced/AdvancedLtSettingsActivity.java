@@ -1,5 +1,6 @@
 package lt.klaviatura.advanced;
 
+import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
@@ -20,6 +21,8 @@ import android.text.method.LinkMovementMethod;
 import android.text.util.Linkify;
 import android.util.SparseArray;
 import android.view.Gravity;
+import android.view.WindowManager;
+import android.view.inputmethod.EditorInfo;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Button;
@@ -150,7 +153,10 @@ public final class AdvancedLtSettingsActivity extends AppCompatActivity {
     getWindow().setNavigationBarColor(BACKGROUND);
     getWindow().getDecorView().setSystemUiVisibility(0);
     WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
-    getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+    // Use one owner for keyboard space. Older Android resizes the window itself.
+    getWindow().setSoftInputMode(Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
+        ? WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING
+        : WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
     getOnBackPressedDispatcher().addCallback(this,
         new androidx.activity.OnBackPressedCallback(true) {
           @Override
@@ -1001,6 +1007,27 @@ public final class AdvancedLtSettingsActivity extends AppCompatActivity {
     addBottomSpace(content);
   }
 
+  private void pasteApiKey() {
+    // Read only plain text, only on an explicit tap. Save still requires the Save button.
+    final ClipboardManager clipboard = getSystemService(ClipboardManager.class);
+    final android.content.ClipData clip;
+    try {
+      clip = clipboard == null ? null : clipboard.getPrimaryClip();
+    } catch (SecurityException unavailable) {
+      toast(tr("Nepavyko pasiekti iškarpinės", "Clipboard unavailable"));
+      return;
+    }
+    final CharSequence text = clip == null || clip.getItemCount() == 0
+        ? null : clip.getItemAt(0).getText();
+    final String key = text == null ? "" : text.toString().trim();
+    if (key.isEmpty() || key.contains("\n") || key.contains("\r")) {
+      toast(tr("Nukopijuokite vieną API rakto eilutę", "Copy a single line containing the API key"));
+      return;
+    }
+    mApiKey.setText(key);
+    mApiKey.setSelection(key.length());
+  }
+
   private void showAi() {
     mCurrentScreen = SCREEN_AI;
     final LinearLayout content = page(tr("AI taisymas ir vertimas", "AI rewrite & translate"), true);
@@ -1065,13 +1092,28 @@ public final class AdvancedLtSettingsActivity extends AppCompatActivity {
     final boolean[] hasSavedKey = {secretStore.exists()};
     final String enterKey = tr("Įveskite API raktą", "Enter API key");
     mApiKey = field(hasSavedKey[0] ? "••••••••" : enterKey);
+    mApiKey.setId(R.id.advanced_lt_api_key);
+    mApiKey.setSaveEnabled(false);
     mApiKey.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
-    mApiKey.setSingleLine(true);
+    mApiKey.setTransformationMethod(android.text.method.PasswordTransformationMethod.getInstance());
     mApiKey.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
     final FrameLayout apiKeyRow = new FrameLayout(this);
     final FrameLayout.LayoutParams apiKeyParams = new FrameLayout.LayoutParams(-1, dp(56));
-    mApiKey.setPadding(dp(14), 0, dp(56), 0);
+    mApiKey.setPaddingRelative(dp(14), 0, dp(104), 0);
     apiKeyRow.addView(mApiKey, apiKeyParams);
+
+    final android.widget.ImageButton paste = new android.widget.ImageButton(this);
+    paste.setId(R.id.advanced_lt_api_paste);
+    paste.setImageResource(R.drawable.advanced_lt_ic_clipboard);
+    paste.setColorFilter(PRIMARY);
+    paste.setContentDescription(tr("Įklijuoti API raktą", "Paste API key"));
+    paste.setBackgroundResource(android.R.drawable.list_selector_background);
+    paste.setPadding(dp(12), dp(12), dp(12), dp(12));
+    paste.setOnClickListener(ignored -> pasteApiKey());
+    final FrameLayout.LayoutParams pasteParams =
+        new FrameLayout.LayoutParams(dp(48), dp(56), Gravity.END | Gravity.CENTER_VERTICAL);
+    pasteParams.setMarginEnd(dp(48));
+    apiKeyRow.addView(paste, pasteParams);
 
     final android.widget.ImageButton apiKeyMenu = new android.widget.ImageButton(this);
     apiKeyMenu.setImageResource(R.drawable.advanced_lt_ic_more);
@@ -1120,7 +1162,10 @@ public final class AdvancedLtSettingsActivity extends AppCompatActivity {
         preferences.getString(PREF_TRANSLATE_PROMPT, GeminiClient.DEFAULT_TRANSLATE_PROMPT),
         GeminiClient.DEFAULT_TRANSLATE_PROMPT);
 
+    instruction.setId(R.id.advanced_lt_correction_prompt);
+    translateInstruction.setId(R.id.advanced_lt_translation_prompt);
     final Button save = primaryButton(tr("Išsaugoti", "Save"));
+    save.setId(R.id.advanced_lt_ai_save);
     save.setOnClickListener(
         ignored -> {
           try {
@@ -1358,21 +1403,11 @@ public final class AdvancedLtSettingsActivity extends AppCompatActivity {
         ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT,
         Gravity.TOP | Gravity.CENTER_HORIZONTAL));
     ViewCompat.setOnApplyWindowInsetsListener(mSettingsRoot, (view, windowInsets) -> {
-      final Insets safe = windowInsets.getInsets(
-          WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout()
-              | WindowInsetsCompat.Type.ime());
+      int types = WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout();
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) types |= WindowInsetsCompat.Type.ime();
+      final Insets safe = windowInsets.getInsets(types);
       view.setPadding(safe.left, safe.top, safe.right, safe.bottom);
       refreshPanes();
-      if (mDetail instanceof ScrollView detail && windowInsets.isVisible(WindowInsetsCompat.Type.ime())) {
-        final View focused = detail.findFocus();
-        if (focused instanceof EditText) focused.post(() -> {
-          if (detail != mDetail || !focused.hasFocus()) return;
-          android.graphics.Rect bounds = new android.graphics.Rect();
-          focused.getDrawingRect(bounds);
-          detail.offsetDescendantRectToMyCoords(focused, bounds);
-          detail.smoothScrollTo(0, Math.max(0, bounds.top - dp(16)));
-        });
-      }
       return windowInsets;
     });
     mSettingsRoot.addOnLayoutChangeListener(
@@ -1446,6 +1481,19 @@ public final class AdvancedLtSettingsActivity extends AppCompatActivity {
     if (list == null) {
       ScrollView scroll = new ScrollView(this);
       scroll.setFillViewport(true);
+      if (mCurrentScreen == SCREEN_AI) {
+        scroll.addOnLayoutChangeListener((v, l, top, r, bottom, ol, ot, or, ob) -> {
+          if (bottom - top >= ob - ot || !(scroll.findFocus() instanceof EditText editor)) return;
+          // Ask only for the visible editor (or its caret on a short landscape screen).
+          if (editor.getHeight() <= scroll.getHeight()) {
+            android.graphics.Rect bounds = new android.graphics.Rect();
+            editor.getDrawingRect(bounds);
+            editor.requestRectangleOnScreen(bounds, true);
+          } else {
+            editor.bringPointIntoView(Math.max(0, editor.getSelectionEnd()));
+          }
+        });
+      }
       scroll.setVerticalScrollBarEnabled(false);
       scroll.setFocusableInTouchMode(true);
       scroll.addView(content, matchWrap());
@@ -1837,6 +1885,9 @@ public final class AdvancedLtSettingsActivity extends AppCompatActivity {
   EditText field(String hint) {
     final EditText field = new EditText(this);
     field.setSingleLine(true);
+    if (mCurrentScreen == SCREEN_AI) {
+      field.setImeOptions(EditorInfo.IME_FLAG_NO_FULLSCREEN | EditorInfo.IME_FLAG_NO_EXTRACT_UI);
+    }
     field.setTextColor(PRIMARY);
     field.setHintTextColor(SECONDARY);
     field.setTextSize(16f);
@@ -1864,72 +1915,23 @@ public final class AdvancedLtSettingsActivity extends AppCompatActivity {
     restore.setOnClickListener(view -> instruction.setText(defaultValue));
     header.addView(restore, new LinearLayout.LayoutParams(-2, -2));
     form.addView(header, matchWrap());
+    // Keep a stable viewport while the keyboard opens. EditText scrolls its own cursor.
     instruction.setSingleLine(false);
-    instruction.setMinLines(3);
-    instruction.setMaxLines(3);
-    instruction.setEllipsize(TextUtils.TruncateAt.END);
-    instruction.setVerticalFadingEdgeEnabled(true);
-    instruction.setFadingEdgeLength(dp(20));
     instruction.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+    instruction.setLines(4);
+    instruction.setHorizontallyScrolling(false);
     instruction.setVerticalScrollBarEnabled(true);
     instruction.setText(value);
     instruction.setGravity(Gravity.TOP | Gravity.START);
     instruction.setPadding(dp(14), dp(14), dp(14), dp(14));
-
-    final FrameLayout.LayoutParams instructionParams = new FrameLayout.LayoutParams(-1, -2);
-    final FrameLayout instructionFrame = new FrameLayout(this);
-    instructionFrame.addView(instruction, instructionParams);
-    final View instructionFade = new View(this);
-    instructionFade.setBackground(
-        new GradientDrawable(
-            GradientDrawable.Orientation.TOP_BOTTOM,
-            new int[] {Color.TRANSPARENT, FIELD}));
-    instructionFade.setClickable(false);
-    final FrameLayout.LayoutParams fadeParams =
-        new FrameLayout.LayoutParams(-1, instruction.getLineHeight(), Gravity.BOTTOM);
-    fadeParams.setMargins(dp(14), 0, dp(14), dp(14));
-    instructionFrame.addView(instructionFade, fadeParams);
-    form.addView(instructionFrame, matchWrap());
-
-    instruction.setOnFocusChangeListener((view, focused) -> {
-      if (focused) {
-        instructionFade.setVisibility(View.GONE);
-        instruction.setMaxLines(Integer.MAX_VALUE);
-        instruction.setEllipsize(null);
-        instruction.setMinLines(6);
-        instructionParams.height = ViewGroup.LayoutParams.WRAP_CONTENT;
-        instruction.setLayoutParams(instructionParams);
-        view.postDelayed(() -> {
-          if (!view.hasFocus()) return;
-          final var imm =
-              (android.view.inputmethod.InputMethodManager)
-                  getSystemService(Context.INPUT_METHOD_SERVICE);
-          if (imm != null) {
-            imm.showSoftInput(view, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT);
-          }
-          view.requestRectangleOnScreen(
-              new android.graphics.Rect(0, 0, view.getWidth(), view.getHeight()), false);
-        }, 250);
-      } else {
-        instructionFade.setVisibility(View.VISIBLE);
-        instruction.setMaxLines(3);
-        instruction.setEllipsize(TextUtils.TruncateAt.END);
-        instruction.setMinLines(3);
-        instructionParams.height = ViewGroup.LayoutParams.WRAP_CONTENT;
-        instruction.scrollTo(0, 0);
-        instruction.setLayoutParams(instructionParams);
+    instruction.setOnTouchListener((view, event) -> {
+      if (event.getActionMasked() == android.view.MotionEvent.ACTION_DOWN
+          && (view.canScrollVertically(-1) || view.canScrollVertically(1))) {
+        view.getParent().requestDisallowInterceptTouchEvent(true);
       }
+      return false;
     });
-    instruction.setOnClickListener(view -> {
-      view.requestFocus();
-      final var imm =
-          (android.view.inputmethod.InputMethodManager)
-              getSystemService(Context.INPUT_METHOD_SERVICE);
-      if (imm != null) {
-        imm.showSoftInput(view, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT);
-      }
-    });
-
+    form.addView(instruction, matchWrap());
     return instruction;
   }
 

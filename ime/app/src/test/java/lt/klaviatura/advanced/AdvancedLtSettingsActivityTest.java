@@ -19,6 +19,87 @@ import org.robolectric.annotation.Config;
 public class AdvancedLtSettingsActivityTest {
 
   @Test
+  @Config(sdk = 32)
+  public void pasteReplacesMaskedDraftWithoutOpeningKeyboardOrSaving() {
+    try (var controller = Robolectric.buildActivity(AdvancedLtSettingsActivity.class).setup()) {
+      var activity = controller.get();
+      activity.findViewById(R.id.advanced_lt_settings_ai).performClick();
+      android.widget.EditText key = activity.findViewById(R.id.advanced_lt_api_key);
+      View paste = activity.findViewById(R.id.advanced_lt_api_paste);
+      var clipboard = activity.getSystemService(android.content.ClipboardManager.class);
+      key.setText("old");
+      key.clearFocus();
+      clipboard.setPrimaryClip(android.content.ClipData.newPlainText("test", "  demo-token  "));
+      paste.performClick();
+      Assert.assertEquals("demo-token", key.getText().toString());
+      Assert.assertEquals(key.length(), key.getSelectionEnd());
+      Assert.assertFalse(key.hasFocus());
+      Assert.assertFalse(key.isSaveEnabled());
+      Assert.assertTrue(key.getTransformationMethod()
+          instanceof android.text.method.PasswordTransformationMethod);
+      Assert.assertFalse(new SecretStore(activity, "gemini").exists());
+      clipboard.setPrimaryClip(android.content.ClipData.newPlainText("test", "one\ntwo"));
+      paste.performClick();
+      Assert.assertEquals("demo-token", key.getText().toString());
+      clipboard.clearPrimaryClip();
+      paste.performClick();
+      Assert.assertEquals("demo-token", key.getText().toString());
+    }
+  }
+
+  @Test
+  @Config(sdk = 32)
+  public void aiFieldsStayInlineWhenKeyboardTakesMoreThanHalfTheScreen() {
+    try (var controller = Robolectric.buildActivity(AdvancedLtSettingsActivity.class).setup()) {
+      var activity = controller.get();
+      activity.findViewById(R.id.advanced_lt_settings_ai).performClick();
+      View root = activity.findViewById(R.id.advanced_lt_settings_root);
+      android.widget.ScrollView detail = activity.findViewById(R.id.advanced_lt_settings_detail);
+      final int ime = androidx.core.view.WindowInsetsCompat.Type.ime();
+      final var shown = new androidx.core.view.WindowInsetsCompat.Builder()
+          .setVisible(ime, true)
+          .setInsets(ime, androidx.core.graphics.Insets.of(0, 0, 0, 700)).build();
+      final var hidden = new androidx.core.view.WindowInsetsCompat.Builder()
+          .setVisible(ime, false).build();
+      for (int id : new int[] {R.id.advanced_lt_api_key, R.id.advanced_lt_correction_prompt,
+          R.id.advanced_lt_translation_prompt}) {
+        android.widget.EditText field = activity.findViewById(id);
+        androidx.core.view.ViewCompat.dispatchApplyWindowInsets(root, hidden);
+        layoutRoot(root);
+        int height = field.getHeight();
+        Assert.assertTrue(field.requestFocus());
+        Assert.assertTrue((field.getImeOptions()
+            & android.view.inputmethod.EditorInfo.IME_FLAG_NO_FULLSCREEN) != 0);
+        field.setText("draft " + id);
+        androidx.core.view.ViewCompat.dispatchApplyWindowInsets(root, shown);
+        layoutRoot(root);
+        Assert.assertEquals(500, detail.getHeight());
+        Assert.assertEquals(height, field.getHeight());
+        Assert.assertTrue(height > 0);
+        android.graphics.Rect rect = new android.graphics.Rect();
+        field.getDrawingRect(rect);
+        detail.offsetDescendantRectToMyCoords(field, rect);
+        Assert.assertTrue(rect.top >= detail.getScrollY());
+        Assert.assertTrue(rect.bottom <= detail.getScrollY() + detail.getHeight());
+        Assert.assertEquals("draft " + id, field.getText().toString());
+      }
+      ((android.widget.EditText) activity.findViewById(R.id.advanced_lt_api_key)).setText("");
+      activity.findViewById(R.id.advanced_lt_ai_save).performClick();
+      var prefs = activity.getSharedPreferences(AdvancedLtSettingsActivity.PREFS_NAME, 0);
+      Assert.assertEquals("draft " + R.id.advanced_lt_correction_prompt,
+          prefs.getString(AdvancedLtSettingsActivity.PREF_PROMPT, ""));
+      Assert.assertEquals("draft " + R.id.advanced_lt_translation_prompt,
+          prefs.getString(AdvancedLtSettingsActivity.PREF_TRANSLATE_PROMPT, ""));
+    }
+  }
+
+  private static void layoutRoot(View root) {
+    root.measure(View.MeasureSpec.makeMeasureSpec(720, View.MeasureSpec.EXACTLY),
+        View.MeasureSpec.makeMeasureSpec(1200, View.MeasureSpec.EXACTLY));
+    root.layout(0, 0, 720, 1200);
+  }
+
+  @Test
   @Config(qualifiers = "en")
   public void snippetsScreenOpensAndReturnsToTyping() {
     try (var controller = Robolectric.buildActivity(AdvancedLtSettingsActivity.class).setup()) {
