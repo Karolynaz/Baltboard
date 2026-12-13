@@ -2,9 +2,9 @@
 
 Moderni lietuvių ir anglų klaviatūra Android telefonui, sukurta remiantis [AnySoftKeyboard](https://github.com/AnySoftKeyboard/AnySoftKeyboard).
 
-[Atsisiųsti APK](https://github.com/Karolynaz/Baltboard/releases/download/v2.0.60/Baltboard-v2.0.60.apk) · [Leidimai](https://github.com/Karolynaz/Baltboard/releases) · [English](../README.md)
+[Atsisiųsti APK](https://raw.githubusercontent.com/Karolynaz/Baltboard/apk-2.1/Baltboard-v2.1.apk) · [Leidimai](https://github.com/Karolynaz/Baltboard/releases) · [English](../README.md)
 
-[2.0.61 bandomoji versija](https://github.com/Karolynaz/Baltboard/releases/tag/v2.0.61) diegiama atskirai ir turi savo nustatymus. Surinkimo komanda `./gradlew :ime:app:assemblePersonal -PbaltboardPreview`.
+[„Baltboard“ 2.1](https://github.com/Karolynaz/Baltboard/releases/tag/v2.1) atnaujina 2.0.61 ir išsaugo jos nustatymus. Jei turite 2.0.60, abi programos veiks atskirai. Surinkimo komanda `./gradlew :ime:app:assemblePersonal -PbaltboardPreview`.
 
 ## Galimybės
 
@@ -25,7 +25,7 @@ Nuostatų kalba priklauso nuo **Android sistemos kalbos**, ne nuo to, ar šiuo m
 
 Reikia **Android 6.0 arba naujesnės versijos**.
 
-1. Atsisiųskite `Baltboard-v2.0.60.apk` ir atidarykite telefone.
+1. Atsisiųskite `Baltboard-v2.1.apk` ir atidarykite telefone.
 2. Jei Android paprašo, leiskite naršyklei arba failų tvarkyklei įdiegti programą. Vėliau šį leidimą galite išjungti.
 3. Atidarykite Baltboard ir skiltyje **Informacija → Klaviatūros įjungimas** sekite instrukciją.
 4. Pasirinkite Baltboard kaip aktyvią klaviatūrą.
@@ -43,7 +43,7 @@ Tikrinamas ar verčiamas tekstas siunčiamas pasirinktam tiekėjui tik paleidus 
 
 ## Šaltinis ir klaidų pranešimai
 
-Šios versijos kodą rasite [v2.0.60 žymoje](https://github.com/Karolynaz/Baltboard/tree/v2.0.60).
+Šios versijos kodą rasite [v2.1 žymoje](https://github.com/Karolynaz/Baltboard/tree/v2.1).
 
 Klaidas aprašykite [Issues](https://github.com/Karolynaz/Baltboard/issues): telefono modelis, Android ir Baltboard versijos, programėlė bei atkūrimo žingsniai. Neskelbkite API raktų ar asmeninių tekstų.
 
