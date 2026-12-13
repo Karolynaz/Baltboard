@@ -74,7 +74,12 @@ public class AdvancedLtSettingsActivityTest {
         androidx.core.view.ViewCompat.dispatchApplyWindowInsets(root, shown);
         layoutRoot(root);
         Assert.assertEquals(500, detail.getHeight());
-        Assert.assertEquals(height, field.getHeight());
+        if (id == R.id.advanced_lt_api_key) {
+          Assert.assertEquals(height, field.getHeight());
+        } else {
+          Assert.assertTrue(field.getHeight() > height);
+          Assert.assertEquals(6, field.getMinLines());
+        }
         Assert.assertTrue(height > 0);
         android.graphics.Rect rect = new android.graphics.Rect();
         field.getDrawingRect(rect);
@@ -90,6 +95,37 @@ public class AdvancedLtSettingsActivityTest {
           prefs.getString(AdvancedLtSettingsActivity.PREF_PROMPT, ""));
       Assert.assertEquals("draft " + R.id.advanced_lt_translation_prompt,
           prefs.getString(AdvancedLtSettingsActivity.PREF_TRANSLATE_PROMPT, ""));
+    }
+  }
+
+  @Test
+  @Config(sdk = 32, shadows = org.robolectric.shadows.ShadowNativePaint.class)
+  @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+  public void longInstructionsExpandAndCollapseWithoutLosingEdits() {
+    try (var controller = Robolectric.buildActivity(AdvancedLtSettingsActivity.class).setup()) {
+      var activity = controller.get();
+      activity.findViewById(R.id.advanced_lt_settings_ai).performClick();
+      View root = activity.findViewById(R.id.advanced_lt_settings_root);
+      android.widget.EditText correction = activity.findViewById(R.id.advanced_lt_correction_prompt);
+      android.widget.EditText translation = activity.findViewById(R.id.advanced_lt_translation_prompt);
+      String draft = "one\ntwo\nthree\nfour\nfive\nsix\nseven\neight";
+      layoutRoot(root);
+      correction.setText(draft);
+      layoutRoot(root);
+      int collapsed = correction.getHeight();
+      Assert.assertEquals(3, correction.getMaxLines());
+      Assert.assertTrue(correction.requestFocus());
+      org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
+      layoutRoot(root);
+      Assert.assertTrue(correction.getHeight() > collapsed);
+      Assert.assertEquals(6, correction.getMaxLines());
+      Assert.assertTrue(correction.getLineCount() > correction.getMaxLines());
+      Assert.assertTrue(translation.requestFocus());
+      org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
+      layoutRoot(root);
+      Assert.assertEquals(collapsed, correction.getHeight());
+      Assert.assertEquals(draft, correction.getText().toString());
+      Assert.assertEquals(6, translation.getMaxLines());
     }
   }
 

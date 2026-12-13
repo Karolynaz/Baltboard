@@ -1915,17 +1915,21 @@ public final class AdvancedLtSettingsActivity extends AppCompatActivity {
     restore.setOnClickListener(view -> instruction.setText(defaultValue));
     header.addView(restore, new LinearLayout.LayoutParams(-2, -2));
     form.addView(header, matchWrap());
-    // Keep a stable viewport while the keyboard opens. EditText scrolls its own cursor.
+    // Keep a compact preview and scroll longer drafts within the expanded editor.
     instruction.setSingleLine(false);
     instruction.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
-    instruction.setLines(4);
+    instruction.setLines(3);
     instruction.setHorizontallyScrolling(false);
     instruction.setVerticalScrollBarEnabled(true);
     instruction.setText(value);
     instruction.setGravity(Gravity.TOP | Gravity.START);
     instruction.setPadding(dp(14), dp(14), dp(14), dp(14));
+    instruction.setOnFocusChangeListener((view, focused) -> {
+      instruction.setLines(focused ? 6 : 3);
+      if (!focused) instruction.scrollTo(0, 0);
+    });
     instruction.setOnTouchListener((view, event) -> {
-      if (event.getActionMasked() == android.view.MotionEvent.ACTION_DOWN
+      if (view.hasFocus() && event.getActionMasked() == android.view.MotionEvent.ACTION_DOWN
           && (view.canScrollVertically(-1) || view.canScrollVertically(1))) {
         view.getParent().requestDisallowInterceptTouchEvent(true);
       }

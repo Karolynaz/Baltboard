@@ -16,7 +16,7 @@ apply plugin: 'androidx.navigation.safeargs'
 android {
     defaultConfig {
         // Keep the public patch number separate from the Android build counter.
-        if (versionName == "2.1.65") versionName "2.1.3"
+        if (versionName == "2.1.66") versionName "2.1.4"
         //adding additional fields to the BuildConfig class.
         String support_email_address = System.getenv("ANYSOFTKEYBOARD_CRASH_REPORT_EMAIL")
         println 'crash report email is: ' + support_email_address
