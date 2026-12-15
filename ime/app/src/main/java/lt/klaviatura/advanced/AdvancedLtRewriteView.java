@@ -269,6 +269,7 @@ public final class AdvancedLtRewriteView extends LinearLayout implements MainChi
     cancel.setText(tr("Atšaukti", "Cancel"));
     updateCancelColor();
     cancel.setOnClickListener(v -> close.run());
+    copy.setText(tr("Kopijuoti", "Copy"));
     copy.setVisibility(GONE);
     replace.setVisibility(GONE);
     copy.setOnClickListener(null);
@@ -309,6 +310,15 @@ public final class AdvancedLtRewriteView extends LinearLayout implements MainChi
     replace.setVisibility(VISIBLE);
     copy.setOnClickListener(v -> onCopy.run());
     replace.setOnClickListener(v -> onReplace.run());
+  }
+
+  public void showCopyStatus(boolean copied) {
+    copy.setText(copied ? tr("Nukopijuota", "Copied") : tr("Kartoti", "Retry"));
+    if (!copied) {
+      android.widget.Toast.makeText(getContext(),
+          tr("Nepavyko patvirtinti kopijavimo.", "Could not verify clipboard contents."),
+          android.widget.Toast.LENGTH_LONG).show();
+    }
   }
 
   private boolean canToggleDiff() {

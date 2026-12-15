@@ -52,7 +52,6 @@ import java.util.Collections;
 import java.util.List;
 import lt.klaviatura.advanced.AdvancedLtAiPresets;
 import lt.klaviatura.advanced.AdvancedLtClipboardView;
-import lt.klaviatura.advanced.AdvancedLtSearchStripView;
 import lt.klaviatura.advanced.AdvancedLtSettingsActivity;
 import lt.klaviatura.advanced.AdvancedLtSuggestionActions;
 import lt.klaviatura.advanced.AdvancedLtTextEditView;
@@ -62,7 +61,6 @@ import lt.klaviatura.advanced.AdvancedLtTranslateLanguages;
 import lt.klaviatura.advanced.BaltboardClipboardStore;
 import lt.klaviatura.advanced.ClipboardContentClassifier;
 import lt.klaviatura.advanced.GeminiClient;
-import lt.klaviatura.advanced.LithuanianDiacritics;
 import lt.klaviatura.advanced.QuickSettingsView;
 import lt.klaviatura.advanced.SecretStore;
 
@@ -103,13 +101,6 @@ public class SoftKeyboard extends PublicNotices {
   private Drawable mOpaqueWindowBackground;
   private int mOpaqueWindowFormat;
   private final Runnable mRefreshClipboardHint = this::refreshClipboardHint;
-  private enum SearchMode {
-    NONE,
-    CLIPBOARD
-  }
-  private SearchMode mSearchMode = SearchMode.NONE;
-  private final StringBuilder mSearchQuery = new StringBuilder();
-  @Nullable private AdvancedLtSearchStripView mSearchStripView;
   @Nullable private AdvancedLtTextEditView mTextEditView;
   private long mLoadedSnippetsVersion = -1L;
 
@@ -161,7 +152,6 @@ public class SoftKeyboard extends PublicNotices {
     mClipboardHintHandler.removeCallbacks(mRefreshClipboardHint);
     mInputSessionId++;
     if (mGeminiClient != null) mGeminiClient.close();
-    closeSearchStrip(false);
     closeTextEditPanel(false);
     closeRewrite(false);
     detachToolbar();
@@ -233,7 +223,6 @@ public class SoftKeyboard extends PublicNotices {
 
   @Override
   public void onStartInputView(EditorInfo attribute, boolean restarting) {
-    closeSearchStrip(false);
     closeTextEditPanel(true);
     closeRewrite(true);
     closeAdvancedLtClipboard(true);
@@ -281,7 +270,6 @@ public class SoftKeyboard extends PublicNotices {
     dismissQuickSettings();
     mClipboardHintHandler.removeCallbacks(mRefreshClipboardHint);
     mInputSessionId++;
-    closeSearchStrip(false);
     closeTextEditPanel(false);
     closeRewrite(false);
     closeAdvancedLtClipboard(false);
@@ -305,7 +293,6 @@ public class SoftKeyboard extends PublicNotices {
     }
 
     abortCorrectionAndResetPredictionState(false);
-    closeSearchStrip(false);
     closeTextEditPanel(false);
     closeRewrite(false);
     cleanUpQuickTextKeyboard(false);
@@ -339,11 +326,6 @@ public class SoftKeyboard extends PublicNotices {
               @Override
               public void onDelete(@NonNull List<Integer> positions) {
                 deleteClipboardHistoryEntries(positions);
-              }
-
-              @Override
-              public void onSearch() {
-                openClipboardSearch();
               }
 
               @Override
@@ -464,7 +446,6 @@ public class SoftKeyboard extends PublicNotices {
   @Override
   protected void switchToQuickTextKeyboard() {
     closeTextEditPanel(false);
-    closeSearchStrip(false);
     super.switchToQuickTextKeyboard();
   }
 
@@ -473,7 +454,6 @@ public class SoftKeyboard extends PublicNotices {
     if (container == null || mTextEditView != null) return;
     if (!(getInputView() instanceof AnyKeyboardView keyboard)) return;
 
-    closeSearchStrip(false);
     closeTextEditPanel(false);
     closeRewrite(false);
     closeAdvancedLtClipboard(false);
@@ -559,80 +539,8 @@ public class SoftKeyboard extends PublicNotices {
     return true;
   }
 
-  private void openClipboardSearch() {
-    openSearchStrip(SearchMode.CLIPBOARD);
-  }
-
-  private void openSearchStrip(@NonNull SearchMode mode) {
-    final KeyboardViewContainerView container = getInputViewContainer();
-    if (container == null || !(getInputView() instanceof View keyboardView)) return;
-    closeSearchStrip(false);
-    closeTextEditPanel(false);
-    closeRewrite(false);
-    closeAdvancedLtClipboard(false);
-    cleanUpQuickTextKeyboard(false);
-    abortCorrectionAndResetPredictionState(false);
-
-    keyboardView.setVisibility(View.VISIBLE);
-    mSearchMode = mode;
-    mSearchQuery.setLength(0);
-    mSearchStripView =
-        new AdvancedLtSearchStripView(
-            this,
-            () -> closeSearchStrip(true),
-            () -> {
-              mSearchQuery.setLength(0);
-              refreshSearchStrip();
-            });
-    container.addView(mSearchStripView, 0);
-    container.setActionsStripVisibility(false);
-    refreshSearchStrip();
-    updateBackCallbackState();
-  }
-
-  private boolean closeSearchStrip(boolean reshowStrip) {
-    final KeyboardViewContainerView container = getInputViewContainer();
-    if (mSearchMode == SearchMode.NONE && mSearchStripView == null) return false;
-    mSearchMode = SearchMode.NONE;
-    mSearchQuery.setLength(0);
-    if (container != null && mSearchStripView != null) {
-      container.removeView(mSearchStripView);
-    }
-    mSearchStripView = null;
-    if (container != null && reshowStrip) {
-      container.setActionsStripVisibility(true);
-    }
-    updateBackCallbackState();
-    return true;
-  }
-
-  private void refreshSearchStrip() {
-    if (mSearchStripView == null || mSearchMode == SearchMode.NONE) return;
-    final String query = mSearchQuery.toString();
-    final boolean lt = AdvancedLtTheme.isLithuanian(this);
-    if (mSearchMode == SearchMode.CLIPBOARD) {
-      mSearchStripView.setQuery(query, lt ? "Ieškoti iškarpinėje…" : "Search clipboard…");
-      final String folded = LithuanianDiacritics.foldString(query).trim();
-      final List<String> matches = new ArrayList<>();
-      for (CharSequence entry : getClipboardHistoryEntries()) {
-        final String str = entry.toString();
-        if (folded.isEmpty() || LithuanianDiacritics.foldString(str).contains(folded)) {
-          matches.add(str);
-        }
-      }
-      mSearchStripView.setClipboardResults(
-          matches,
-          lt ? "Įrašų nerasta" : "No matching clips",
-          text -> {
-            pasteClipboardText(text);
-            closeSearchStrip(true);
-          });
-    }
-  }
-
   @Override
   protected boolean handleCloseRequest() {
-    if (mSearchMode != SearchMode.NONE) { closeSearchStrip(true); return true; }
     if (mTextEditView != null) { closeTextEditPanel(true); return true; }
     if (mRewriteView != null) { closeRewrite(true); return true; }
     if (mAdvancedLtClipboardView != null) {
@@ -644,8 +552,7 @@ public class SoftKeyboard extends PublicNotices {
 
   @Override
   protected boolean hasStuffToClose() {
-    return mSearchMode != SearchMode.NONE
-        || mTextEditView != null
+    return mTextEditView != null
         || mRewriteView != null
         || mAdvancedLtClipboardView != null
         || super.hasStuffToClose();
@@ -658,42 +565,6 @@ public class SoftKeyboard extends PublicNotices {
       int multiTapIndex,
       int[] nearByKeyCodes,
       boolean fromUI) {
-    if (mSearchMode != SearchMode.NONE) {
-      if (primaryCode == KeyCodes.CANCEL || primaryCode == KeyCodes.ENTER) {
-        closeSearchStrip(true);
-        return;
-      }
-      if (primaryCode == KeyCodes.DELETE) {
-        if (mSearchQuery.length() > 0) {
-          mSearchQuery.deleteCharAt(mSearchQuery.length() - 1);
-          refreshSearchStrip();
-        }
-        return;
-      }
-      if (primaryCode == KeyCodes.DELETE_WORD) {
-        if (mSearchQuery.length() > 0) {
-          mSearchQuery.setLength(0);
-          refreshSearchStrip();
-        }
-        return;
-      }
-      if (primaryCode == KeyCodes.SHIFT
-          || primaryCode == KeyCodes.SHIFT_LOCK
-          || primaryCode == KeyCodes.MODE_ALPHABET
-          || primaryCode == KeyCodes.MODE_SYMBOLS
-          || primaryCode == KeyCodes.KEYBOARD_CYCLE
-          || primaryCode == KeyCodes.KEYBOARD_REVERSE_CYCLE
-          || primaryCode == KeyCodes.KEYBOARD_MODE_CHANGE) {
-        super.onKey(primaryCode, key, multiTapIndex, nearByKeyCodes, fromUI);
-        return;
-      }
-      if (primaryCode > 0 && !Character.isISOControl(primaryCode)) {
-        mSearchQuery.appendCodePoint(primaryCode);
-        refreshSearchStrip();
-        return;
-      }
-      return;
-    }
     if (mSuppressSuggestionsForCurrentWord) {
       if (mSawWordBoundaryAfterSuppression
           && primaryCode > 0
@@ -710,7 +581,6 @@ public class SoftKeyboard extends PublicNotices {
   @Override
   protected void onThemeChanged(@NonNull com.anysoftkeyboard.theme.KeyboardTheme theme) {
     super.onThemeChanged(theme);
-    if (mSearchStripView != null) mSearchStripView.refreshTheme();
     if (mTextEditView != null) mTextEditView.refreshTheme();
     if (mAdvancedLtClipboardView != null) mAdvancedLtClipboardView.refreshTheme();
     if (mRewriteView != null) mRewriteView.refreshTheme();
@@ -772,8 +642,7 @@ public class SoftKeyboard extends PublicNotices {
     if (BuildConfig.TESTING_BUILD) return super.shouldShowActionsStrip();
     // A restarted editor can disable predictions without reopening the input view.
     // Baltboard's tools are still useful in password, number and no-suggestions fields.
-    return mSearchMode == SearchMode.NONE
-        && mTextEditView == null
+    return mTextEditView == null
         && mRewriteView == null
         && mAdvancedLtClipboardView == null;
   }
@@ -1029,7 +898,6 @@ public class SoftKeyboard extends PublicNotices {
     if (mRewriteView == null) {
       KeyboardViewContainerView container = getInputViewContainer();
       if (container == null || !(getInputView() instanceof AnyKeyboardView keyboard)) return;
-      closeSearchStrip(false);
       closeTextEditPanel(false);
       closeAdvancedLtClipboard(false);
       cleanUpQuickTextKeyboard(false);
@@ -1220,26 +1088,40 @@ public class SoftKeyboard extends PublicNotices {
       panel.result(
           capture.text,
           result.text,
-          () -> {
-            ClipboardManager clipboard = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
-            if (clipboard != null) {
-              clipboard.setPrimaryClip(ClipData.newPlainText("Corrected text", result.text));
-              showToastMessage(checkText("Nukopijuota", "Copied"), true);
-            }
-          },
+          () -> panel.showCopyStatus(copyRewriteResult(result.text)),
           () -> {
             if (replaceCapturedText(capture, result.text)) closeRewrite(true);
           });
     }
   }
 
+  private boolean copyRewriteResult(String text) {
+    try {
+      ClipboardManager clipboard = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+      if (clipboard == null) return false;
+      clipboard.setPrimaryClip(ClipData.newPlainText("Baltboard", text));
+      ClipData saved = clipboard.getPrimaryClip();
+      return saved != null && saved.getItemCount() > 0
+          && TextUtils.equals(text, saved.getItemAt(0).getText());
+    } catch (SecurityException | IllegalStateException unavailable) {
+      return false;
+    }
+  }
+
   private TextCapture captureText() {
     final InputConnection connection = getCurrentInputConnection();
     if (connection == null) return null;
-    final CharSequence selected = connection.getSelectedText(0);
+    CharSequence selected = connection.getSelectedText(0);
+    final var state = editorSnapshot(connection);
+    if (TextUtils.isEmpty(selected) && state != null && state.selectionStart != state.selectionEnd) {
+      int from = Math.min(state.selectionStart, state.selectionEnd);
+      int to = Math.max(state.selectionStart, state.selectionEnd);
+      if (state.text == null || to > state.text.length()) return null;
+      selected = state.text.subSequence(from, to);
+    }
     if (!TextUtils.isEmpty(selected)) {
       if (selected.length() > 10000 || selected.toString().isBlank()) return null;
-      return new TextCapture(selected.toString(), "", "", true, mInputSessionId, captureStart(connection, 0));
+      return new TextCapture(selected.toString(), "", "", true, mInputSessionId, captureStart(state, 0));
     }
     final CharSequence beforeCursor = connection.getTextBeforeCursor(10001, 0);
     final CharSequence afterCursor = connection.getTextAfterCursor(10001, 0);
@@ -1247,13 +1129,13 @@ public class SoftKeyboard extends PublicNotices {
     final String before = beforeCursor.toString(), after = afterCursor.toString();
     String text = before + after;
     return text.isBlank() || text.length() > 10000 ? null
-        : new TextCapture(text, before, after, false, mInputSessionId, captureStart(connection, before.length()));
+        : new TextCapture(text, before, after, false, mInputSessionId, captureStart(state, before.length()));
   }
 
   private boolean replaceCapturedText(@NonNull TextCapture capture, @NonNull String correctedText) {
     final InputConnection connection = getCurrentInputConnection();
-    if (capture.sessionId != mInputSessionId || connection == null) return false;
-    if (commitReplacement(connection, capture, correctedText)) return true;
+    if (capture.sessionId == mInputSessionId && connection != null
+        && commitReplacement(connection, capture, correctedText)) return true;
     showToastMessage(checkText(
         "Nepavyko saugiai pakeisti teksto. Nukopijuokite rezultatą.",
         "Could not safely replace the text. Copy the result instead."), false);
@@ -1262,41 +1144,63 @@ public class SoftKeyboard extends PublicNotices {
 
   private static boolean commitReplacement(
       InputConnection connection, TextCapture capture, String correctedText) {
-    if (capture.start < 0) return false;
-    connection.beginBatchEdit();
-    try {
-      if (!connection.finishComposingText()) return false;
-      final var state = connection.getExtractedText(new android.view.inputmethod.ExtractedTextRequest(), 0);
-      if (state == null || state.text == null) return false;
-      final int start = Math.min(state.selectionStart, state.selectionEnd);
-      final int end = Math.max(state.selectionStart, state.selectionEnd);
-      if (capture.selection) {
-        if (state.startOffset + start != capture.start || end - start != capture.text.length()) {
+    if (capture.start < 0 || !connection.finishComposingText()) return false;
+    final var state = editorSnapshot(connection);
+    if (state == null) return false;
+    final int start = state.startOffset + Math.min(state.selectionStart, state.selectionEnd);
+    final int end = state.startOffset + Math.max(state.selectionStart, state.selectionEnd);
+    final int cursor = capture.start + capture.left.length();
+    if (!capture.selection) {
+      if (start != end || start != cursor
+          || !TextUtils.equals(connection.getTextBeforeCursor(10001, 0), capture.left)
+          || !TextUtils.equals(connection.getTextAfterCursor(10001, 0), capture.right)) {
+        return false;
+      }
+      // Some editors queue selection changes until endBatchEdit. Flush before reading back.
+      connection.beginBatchEdit();
+      try {
+        if (!connection.setSelection(capture.start, capture.start + capture.text.length())) {
           return false;
         }
-      } else {
-        if (start != end || state.startOffset + start != capture.start + capture.left.length()
-            || !TextUtils.equals(connection.getTextBeforeCursor(10001, 0), capture.left)
-            || !TextUtils.equals(connection.getTextAfterCursor(10001, 0), capture.right)
-            || !connection.setSelection(capture.start, capture.start + capture.text.length())) {
-          return false;
-        }
+      } finally {
+        connection.endBatchEdit();
       }
-      boolean committed = TextUtils.equals(connection.getSelectedText(0), capture.text)
-          && connection.commitText(correctedText, 1);
-      if (!committed && !capture.selection) {
-        int cursor = capture.start + capture.left.length();
-        connection.setSelection(cursor, cursor);
-      }
-      return committed;
-    } finally {
-      connection.endBatchEdit();
     }
+    final var selected = capture.selection ? state : editorSnapshot(connection);
+    if (selected == null) return false;
+    final int from = Math.min(selected.selectionStart, selected.selectionEnd);
+    final int to = Math.max(selected.selectionStart, selected.selectionEnd);
+    if (selected.startOffset + from != capture.start || to - from != capture.text.length()) {
+      return false;
+    }
+    CharSequence text = connection.getSelectedText(0);
+    if (TextUtils.isEmpty(text) && selected.text != null && to <= selected.text.length()) {
+      text = selected.text.subSequence(from, to);
+    }
+    boolean committed = TextUtils.equals(text, capture.text) && connection.commitText(correctedText, 1);
+    if (!committed && !capture.selection) connection.setSelection(cursor, cursor);
+    return committed;
   }
 
-  private static int captureStart(InputConnection connection, int precedingLength) {
+  @Nullable
+  private static android.view.inputmethod.ExtractedText editorSnapshot(InputConnection connection) {
     final var state = connection.getExtractedText(new android.view.inputmethod.ExtractedTextRequest(), 0);
-    if (state == null || state.selectionStart < 0 || state.selectionEnd < 0) return -1;
+    if (state != null && state.startOffset >= 0 && state.selectionStart >= 0
+        && state.selectionEnd >= 0) return state;
+    if (android.os.Build.VERSION.SDK_INT < 31) return null;
+    final var context = connection.getSurroundingText(0, 0, 0);
+    if (context == null || context.getOffset() < 0 || context.getSelectionStart() < 0
+        || context.getSelectionEnd() < 0) return null;
+    final var snapshot = new android.view.inputmethod.ExtractedText();
+    snapshot.startOffset = context.getOffset();
+    snapshot.selectionStart = context.getSelectionStart();
+    snapshot.selectionEnd = context.getSelectionEnd();
+    snapshot.text = context.getText();
+    return snapshot;
+  }
+
+  private static int captureStart(@Nullable android.view.inputmethod.ExtractedText state, int precedingLength) {
+    if (state == null) return -1;
     return state.startOffset + Math.min(state.selectionStart, state.selectionEnd) - precedingLength;
   }
 

@@ -104,10 +104,19 @@ public class ClipboardV11 implements Clipboard {
 
   @Override
   public void deleteEntry(int entryIndex) {
-    mFavorites.remove(normalizedText(mEntries.remove(entryIndex)));
+    CharSequence removed = mEntries.remove(entryIndex);
+    mFavorites.remove(normalizedText(removed));
     persistHistory();
-    if (entryIndex == 0) {
-      clearPrimaryClip();
+    if (entryIndex != 0) return;
+    // Pinned entries and private clips can put history out of sync with Android.
+    try {
+      ClipData clip = mClipboardManager.getPrimaryClip();
+      if (clip != null && clip.getItemCount() == 1
+          && TextUtils.equals(removed, clip.getItemAt(0).getText())) {
+        clearPrimaryClip();
+      }
+    } catch (SecurityException unavailable) {
+      // Only local history is accessible.
     }
   }
 

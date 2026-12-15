@@ -44,6 +44,7 @@ public class KeyboardViewContainerView extends ViewGroup implements ThemeableChi
   private ClicksExtraDraw mClicksDrawer;
 
   private int mBottomPadding;
+  private int mInlineWidth;
 
   public KeyboardViewContainerView(Context context) {
     super(context);
@@ -212,18 +213,21 @@ public class KeyboardViewContainerView extends ViewGroup implements ThemeableChi
     final int actionsTop = getPaddingTop();
     int currentTop = actionsTop;
     int actionLeft = left;
-    int actionRight = right;
+    int actionRight = right - mInlineWidth;
     for (int i = 0; i < count; i++) {
       final View child = getChildAt(i);
       if (child.getVisibility() == View.GONE) continue;
       if (child.getTag(PROVIDER_TAG_ID) == null) {
-        child.layout(left, currentTop, right, currentTop + child.getMeasuredHeight());
+        int childRight = child == mCandidateView ? right - mInlineWidth : right;
+        child.layout(left, currentTop, childRight, currentTop + child.getMeasuredHeight());
         currentTop += child.getMeasuredHeight();
       } else {
         // this is an action. It lives on the candidates-view
         final StripActionProvider provider =
             (StripActionProvider) child.getTag(PROVIDER_TAG_ID);
-        if (provider.getAlignment() == StripActionAlignment.LEFT) {
+        if (child.getId() == R.id.inline_suggestions_strip_root) {
+          child.layout(right - mInlineWidth, actionsTop, right, actionsTop + child.getMeasuredHeight());
+        } else if (provider.getAlignment() == StripActionAlignment.LEFT) {
           child.layout(
               actionLeft,
               actionsTop,
@@ -241,7 +245,8 @@ public class KeyboardViewContainerView extends ViewGroup implements ThemeableChi
       }
     }
     // setting up the extra-offset for the main-keyboard
-    if (mStandardKeyboardView instanceof View mainKeyboard) {
+    mExtraPaddingToMainKeyboard.setEmpty();
+    if (mStandardKeyboardView instanceof View mainKeyboard && mainKeyboard.getVisibility() == VISIBLE) {
       mainKeyboard.getHitRect(mExtraPaddingToMainKeyboard);
       mExtraPaddingToMainKeyboard.bottom = mainKeyboard.getTop();
       mExtraPaddingToMainKeyboard.top = mainKeyboard.getTop() - mActionStripHeight / 4;
@@ -255,15 +260,25 @@ public class KeyboardViewContainerView extends ViewGroup implements ThemeableChi
         && shouldDisplayActionsStrip() != (mCandidateView.getVisibility() == View.VISIBLE)) {
       setActionsStripVisibility(mShowActionStrip);
     }
+    // Reserve the trailing slot before measuring the toolbar, regardless of provider order.
+    mInlineWidth = 0;
     boolean otherActionVisible = false;
     for (View action : mStripActionViews) {
       StripActionProvider provider = (StripActionProvider)action.getTag(PROVIDER_TAG_ID);
-      if (!provider.isBalticboardNavigation() && action.getParent() == this
-          && action.getVisibility() == View.VISIBLE) otherActionVisible = true;
+      if (action.getParent() != this || action.getVisibility() != View.VISIBLE) continue;
+      if (action.getId() == R.id.inline_suggestions_strip_root) {
+        measureChild(action, widthMeasureSpec, heightMeasureSpec);
+        mInlineWidth = action.getMeasuredWidth();
+      } else if (!provider.isBalticboardNavigation()) {
+        otherActionVisible = true;
+      }
     }
     for (View action : mStripActionViews) {
       ((StripActionProvider)action.getTag(PROVIDER_TAG_ID)).onOtherActionVisibilityChanged(otherActionVisible);
     }
+    int stripWidthSpec = MeasureSpec.makeMeasureSpec(
+        Math.max(0, MeasureSpec.getSize(widthMeasureSpec) - mInlineWidth),
+        MeasureSpec.getMode(widthMeasureSpec));
     int totalWidth = 0;
     int totalHeight =
         mCandidateView != null && mCandidateView.getVisibility() == View.VISIBLE
@@ -273,9 +288,9 @@ public class KeyboardViewContainerView extends ViewGroup implements ThemeableChi
     for (int i = 0; i < count; i++) {
       final View child = getChildAt(i);
       if (child.getVisibility() == View.GONE) continue;
+      if (child.getId() == R.id.inline_suggestions_strip_root) continue;
       if (child.getTag(PROVIDER_TAG_ID) != null || child == mCandidateView) {
-        // this is an action. we just need to make sure it is measured.
-        measureChild(child, widthMeasureSpec, heightMeasureSpec);
+        measureChild(child, stripWidthSpec, heightMeasureSpec);
       } else {
         measureChild(child, widthMeasureSpec, heightMeasureSpec);
         totalWidth = Math.max(totalWidth, child.getMeasuredWidth());

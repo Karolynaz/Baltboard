@@ -78,6 +78,7 @@ public abstract class AnySoftKeyboardSuggestions extends AnySoftKeyboardKeyboard
 
   protected int mWordRevertLength = 0;
   private int mExistingWordStart = -1;
+  @Nullable private PendingReplacement mPendingReplacement;
   @Nullable private WordComposer mSelectedWord;
   private int mSelectedWordStart;
   private WordComposer mWord = new WordComposer();
@@ -274,15 +275,18 @@ public abstract class AnySoftKeyboardSuggestions extends AnySoftKeyboardKeyboard
 
   @Override
   public void onStartInput(EditorInfo attribute, boolean restarting) {
+    cancelPendingReplacement();
     super.onStartInput(attribute, restarting);
     // removing close request (if it was asked for a previous onFinishInput).
     mKeyboardHandler.removeMessages(KeyboardUIStateHandler.MSG_CLOSE_DICTIONARIES);
 
     abortCorrectionAndResetPredictionState(false);
+    mExpectingSelectionUpdateBy = NEVER_TIME_STAMP;
   }
 
   @Override
   public void onStartInputView(final EditorInfo attribute, final boolean restarting) {
+    cancelPendingReplacement();
     super.onStartInputView(attribute, restarting);
 
     mPredictionOn = false;
@@ -395,10 +399,24 @@ public abstract class AnySoftKeyboardSuggestions extends AnySoftKeyboardKeyboard
     }
     getInputViewContainer().setActionsStripVisibility(shouldShowActionsStrip());
     clearSuggestions();
+    // Editors need not send a selection change when reopening a draft. The view may
+    // still be attaching, so check visibility and the live cursor when the message runs.
+    mKeyboardHandler.removeMessages(KeyboardUIStateHandler.MSG_RESTART_NEW_WORD_SUGGESTIONS);
+    if (isPredictionOn() && mAllowSuggestionsRestart && !hasSuggestionWord()) {
+      if (attribute.initialSelStart >= 0 && attribute.initialSelEnd >= 0
+          && attribute.initialSelStart != attribute.initialSelEnd) {
+        updateSelectedWord(Math.min(attribute.initialSelStart, attribute.initialSelEnd),
+            Math.max(attribute.initialSelStart, attribute.initialSelEnd));
+      } else {
+        mKeyboardHandler.sendEmptyMessageDelayed(
+            KeyboardUIStateHandler.MSG_RESTART_NEW_WORD_SUGGESTIONS, 10 * ONE_FRAME_DELAY);
+      }
+    }
   }
 
   @Override
   public void onFinishInput() {
+    cancelPendingReplacement();
     super.onFinishInput();
     mCancelSuggestionsAction.setCancelIconVisible(false);
     mPredictionOn = false;
@@ -415,6 +433,7 @@ public abstract class AnySoftKeyboardSuggestions extends AnySoftKeyboardKeyboard
 
   @Override
   public void onFinishInputView(boolean finishingInput) {
+    cancelPendingReplacement();
     super.onFinishInputView(finishingInput);
     abortCorrectionAndResetPredictionState(true);
   }
@@ -440,6 +459,17 @@ public abstract class AnySoftKeyboardSuggestions extends AnySoftKeyboardKeyboard
         "onUpdateSelection: word '%s', position %d.",
         mWord.getTypedWord(),
         mWord.cursorPosition());
+    if (mPendingReplacement != null) {
+      final PendingReplacement pending = mPendingReplacement;
+      if (Math.min(newSelStart, newSelEnd) == pending.start
+          && Math.max(newSelStart, newSelEnd) == pending.start + pending.word.length()) {
+        // This is our selection, not a new request for suggestions.
+        pending.run();
+        return;
+      }
+      if (newSelStart == oldSelStart && newSelEnd == oldSelEnd) return;
+      cancelPendingReplacement();
+    }
     final boolean noChange =
         newSelStart == oldSelStart
             && oldSelEnd == newSelEnd
@@ -554,6 +584,7 @@ public abstract class AnySoftKeyboardSuggestions extends AnySoftKeyboardKeyboard
   @CallSuper
   public void onKey(
       int primaryCode, Keyboard.Key key, int multiTapIndex, int[] nearByKeyCodes, boolean fromUI) {
+    cancelPendingReplacement();
     if (mSelectedWord != null) {
       mSelectedWord = null;
       clearSuggestions();
@@ -629,6 +660,7 @@ public abstract class AnySoftKeyboardSuggestions extends AnySoftKeyboardKeyboard
       final int multiTapIndex,
       int[] nearByKeyCodes) {
     final InputConnection ic = getCurrentInputConnection();
+    mKeyboardHandler.removeMessages(KeyboardUIStateHandler.MSG_RESTART_NEW_WORD_SUGGESTIONS);
     if (isPredictionOn() && mWord.isEmpty() && isAlphabet(primaryCode) && isCursorTouchingWord()) {
       // A cursor touch/deletion can precede the delayed suggestion restart. Never start
       // composing only the new prefix while leaving the existing suffix outside its region.
@@ -911,7 +943,6 @@ public abstract class AnySoftKeyboardSuggestions extends AnySoftKeyboardKeyboard
         composeExistingWord(mWord, word);
         mWord.setCursorPosition(leftLength);
         mExistingWordStart = globalCursorPosition - leftLength;
-        markExpectingSelectionUpdate();
       } finally {
         ic.endBatchEdit();
       }
@@ -932,8 +963,10 @@ public abstract class AnySoftKeyboardSuggestions extends AnySoftKeyboardKeyboard
     // Resetting our composer alone leaves the old span active in Android editors.
     if (composing) connection.finishComposingText();
     if (end - start > 256) return;
-    CharSequence selected = connection.getSelectedText(0);
-    if (TextUtils.isEmpty(selected)) selected = extractedSelection(connection, start, end);
+    // A delayed callback may describe a selection that has already been cleared or moved.
+    final ExtractedText snapshot = connection.getExtractedText(new ExtractedTextRequest(), 0);
+    CharSequence selected = snapshot == null ? connection.getSelectedText(0)
+        : extractedSelection(snapshot, start, end);
     if (selected == null || selected.length() != end - start) return;
     final String word = selected.toString();
     boolean hasLetter = false;
@@ -963,6 +996,7 @@ public abstract class AnySoftKeyboardSuggestions extends AnySoftKeyboardKeyboard
 
   @Override
   public void onText(Keyboard.Key key, CharSequence text) {
+    cancelPendingReplacement();
     Logger.d(TAG, "onText: '%s'", text);
     InputConnection ic = getCurrentInputConnection();
     if (ic == null) {
@@ -985,6 +1019,7 @@ public abstract class AnySoftKeyboardSuggestions extends AnySoftKeyboardKeyboard
 
   @Override
   public void onTyping(Keyboard.Key key, CharSequence text) {
+    cancelPendingReplacement();
     Logger.d(TAG, "onTyping: '%s'", text);
     InputConnection ic = getCurrentInputConnection();
     if (ic == null) {
@@ -1068,12 +1103,14 @@ public abstract class AnySoftKeyboardSuggestions extends AnySoftKeyboardKeyboard
   @CallSuper
   protected void abortCorrectionAndResetPredictionState(boolean disabledUntilNextInputStart) {
     final InputConnection ic = getCurrentInputConnection();
-    markExpectingSelectionUpdate();
+    // Finishing or setting a composing region does not move the selection.
+    // Waiting for a callback here can swallow the next real cursor move.
     if (ic != null) ic.finishComposingText();
     resetPredictionState(disabledUntilNextInputStart);
   }
 
   private void resetPredictionState(boolean disabledUntilNextInputStart) {
+    cancelPendingReplacement();
     mExistingWordStart = -1;
     mSelectedWord = null;
     mSuggest.resetNextWordSentence();
@@ -1243,6 +1280,12 @@ public abstract class AnySoftKeyboardSuggestions extends AnySoftKeyboardKeyboard
   @CallSuper
   public void pickSuggestionManually(
       int index, CharSequence suggestion, boolean withAutoSpaceEnabled) {
+    if (mPendingReplacement != null) {
+      // A second tap must never fall through to a plain insertion with an empty composer.
+      mPendingReplacement.suggestion = suggestion.toString();
+      mPendingReplacement.run();
+      return;
+    }
     mWordRevertLength = 0; // no reverts
     final InputConnection ic = getCurrentInputConnection();
     if (ic != null) {
@@ -1254,18 +1297,37 @@ public abstract class AnySoftKeyboardSuggestions extends AnySoftKeyboardKeyboard
       if (!isEditorCompletion && mSelectedWord != null) {
         final CharSequence word = mSelectedWord.getTypedWord();
         final int start = mSelectedWordStart;
-        if (ic != null && TextUtils.equals(word, extractedSelection(ic, start, start + word.length()))
-            && selectWordForReplacement(ic, start, word)) {
-          ic.commitText(suggestion, 1);
+        if (ic != null && TextUtils.equals(word, extractedSelection(ic, start, start + word.length()))) {
+          ic.finishComposingText();
+          if (TextUtils.equals(word, extractedSelection(ic, start, start + word.length()))) {
+            markExpectingSelectionUpdate();
+            ic.commitText(suggestion, 1);
+          }
         }
         resetPredictionState(false);
         return;
       }
       final boolean replacingExistingWord =
           !isEditorCompletion && mExistingWordStart >= 0 && !mWord.isEmpty();
-      if (replacingExistingWord && !selectExistingWordForReplacement(ic)) {
-        abortCorrectionAndResetPredictionState(false);
-        return;
+      if (replacingExistingWord) {
+        final int start = findExistingWordStart(ic, true);
+        if (start < 0 || ic == null) {
+          abortCorrectionAndResetPredictionState(false);
+          return;
+        }
+        final String word = mWord.getTypedWord().toString();
+        ic.finishComposingText();
+        if (!ic.setSelection(start, start + word.length())) {
+          resetPredictionState(false);
+          return;
+        }
+        if (!TextUtils.equals(extractedSelection(ic, start, start + word.length()), word)) {
+          // Some editors publish the selection only after endBatchEdit.
+          resetPredictionState(false);
+          mPendingReplacement = new PendingReplacement(ic, start, word, suggestion.toString());
+          // The finally block checks again after endBatchEdit has flushed the selection.
+          return;
+        }
       }
       final WordComposer typedWord = prepareWordComposerForNextWord();
 
@@ -1322,6 +1384,7 @@ public abstract class AnySoftKeyboardSuggestions extends AnySoftKeyboardKeyboard
     } finally {
       if (ic != null) {
         ic.endBatchEdit();
+        if (mPendingReplacement != null) mPendingReplacement.run();
       }
     }
   }
@@ -1360,28 +1423,61 @@ public abstract class AnySoftKeyboardSuggestions extends AnySoftKeyboardKeyboard
     return start >= 0 && connection.setComposingRegion(start, start + mWord.charCount());
   }
 
-  private boolean selectExistingWordForReplacement(@Nullable InputConnection connection) {
-    final int start = findExistingWordStart(connection, true);
-    return start >= 0 && selectWordForReplacement(connection, start, mWord.getTypedWord());
+  private void cancelPendingReplacement() {
+    if (mPendingReplacement != null) {
+      mKeyboardHandler.removeCallbacks(mPendingReplacement);
+      mPendingReplacement = null;
+    }
   }
 
-  private boolean selectWordForReplacement(InputConnection connection, int start, CharSequence word) {
-    // Some editors accept a composing-region request but discard it before committing text.
-    markExpectingSelectionUpdate();
-    connection.finishComposingText();
-    final int end = start + word.length();
-    if (!TextUtils.equals(extractedSelection(connection, start, end), word)
-        && !connection.setSelection(start, end)) return false;
-    final CharSequence selected = connection.getSelectedText(0);
-    return TextUtils.equals(
-        TextUtils.isEmpty(selected) ? extractedSelection(connection, start, end) : selected,
-        word);
+  private final class PendingReplacement implements Runnable {
+    final InputConnection connection;
+    final int start;
+    final String word;
+    String suggestion;
+    final long deadline = SystemClock.uptimeMillis() + 500;
+
+    PendingReplacement(InputConnection connection, int start, String word, String suggestion) {
+      this.connection = connection;
+      this.start = start;
+      this.word = word;
+      this.suggestion = suggestion;
+    }
+
+    @Override
+    public void run() {
+      if (mPendingReplacement != this) return;
+      mKeyboardHandler.removeCallbacks(this);
+      if (connection != getCurrentInputConnection() || !isPredictionOn()
+          || !mShowSuggestions || SystemClock.uptimeMillis() >= deadline) {
+        cancelPendingReplacement();
+        return;
+      }
+      final ExtractedText editor = connection.getExtractedText(new ExtractedTextRequest(), 0);
+      if (TextUtils.equals(extractedSelection(editor, start, start + word.length()), word)) {
+        // Detach before committing. Some editors synchronously dispatch selection callbacks.
+        cancelPendingReplacement();
+        markExpectingSelectionUpdate();
+        connection.commitText(suggestion, 1);
+      } else if (editor != null && editor.selectionStart >= 0
+          && (editor.selectionStart != editor.selectionEnd
+              || editor.startOffset + editor.selectionStart < start
+              || editor.startOffset + editor.selectionStart > start + word.length())) {
+        cancelPendingReplacement();
+      } else {
+        mKeyboardHandler.postDelayed(this, 3 * ONE_FRAME_DELAY);
+      }
+    }
   }
 
   @Nullable
   private static CharSequence extractedSelection(InputConnection connection, int start, int end) {
-    final ExtractedText editor = connection.getExtractedText(new ExtractedTextRequest(), 0);
-    if (editor == null || editor.text == null) return null;
+    return extractedSelection(connection.getExtractedText(new ExtractedTextRequest(), 0), start, end);
+  }
+
+  @Nullable
+  private static CharSequence extractedSelection(@Nullable ExtractedText editor, int start, int end) {
+    if (editor == null || editor.text == null || editor.startOffset < 0) return null;
     final int from = Math.min(editor.selectionStart, editor.selectionEnd);
     final int to = Math.max(editor.selectionStart, editor.selectionEnd);
     if (from < 0 || to > editor.text.length()
@@ -1424,12 +1520,13 @@ public abstract class AnySoftKeyboardSuggestions extends AnySoftKeyboardKeyboard
     CharSequence toLeft = ic.getTextBeforeCursor(1, 0);
     // It is not exactly clear to me why, but sometimes, although I request
     // 1 character, I get the entire text
-    if (!TextUtils.isEmpty(toLeft) && isExistingWordCharacter(toLeft.charAt(0))) {
+    if (!TextUtils.isEmpty(toLeft)
+        && isExistingWordCharacter(Character.codePointBefore(toLeft, toLeft.length()))) {
       return true;
     }
 
     CharSequence toRight = ic.getTextAfterCursor(1, 0);
-    if (!TextUtils.isEmpty(toRight) && isExistingWordCharacter(toRight.charAt(0))) {
+    if (!TextUtils.isEmpty(toRight) && isExistingWordCharacter(Character.codePointAt(toRight, 0))) {
       return true;
     }
 

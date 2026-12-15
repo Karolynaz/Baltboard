@@ -3,8 +3,13 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 "${GRADLE_BIN:-./gradlew}" --max-workers=4 --console=plain --continue \
-  :ime:app:assemblePersonal :ime:app:testDebugUnitTest \
+  -PbaltboardPreview :ime:app:assemblePersonal :ime:app:testDebugUnitTest \
   --tests 'lt.klaviatura.advanced.*' \
+  --tests 'com.anysoftkeyboard.keyboards.BaltboardFieldLayoutTest' \
+  --tests "com.anysoftkeyboard.ime.AnySoftKeyboardInlineSuggestionsTest" \
+  --tests "com.anysoftkeyboard.ime.AnySoftKeyboardToolbarVisibilityTest" \
+  --tests "com.anysoftkeyboard.keyboards.views.KeyboardViewContainerViewTest" \
+  --tests "com.anysoftkeyboard.keyboards.GenericKeyboardTest" \
   --tests 'com.anysoftkeyboard.ime.AnySoftKeyboardExistingWordTest' \
   --tests 'com.anysoftkeyboard.AnySoftKeyboardSelectionModificationTest' \
   --tests 'com.anysoftkeyboard.AnySoftKeyboardTypingCorruptionTest' \

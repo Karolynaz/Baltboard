@@ -19,6 +19,7 @@ import com.menny.android.anysoftkeyboard.R;
 import java.util.Arrays;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
+import lt.klaviatura.advanced.AdvancedLtTheme;
 import lt.klaviatura.advanced.AdvancedLtToolbarAction;
 import net.evendanan.pixel.ScrollViewAsMainChild;
 import org.junit.Assert;
@@ -99,7 +100,7 @@ public class AnySoftKeyboardInlineSuggestionsTest extends AnySoftKeyboardBaseTes
   }
 
   @Test
-  public void emptyResponseRemovesPreviousActionAndRestoresTools() {
+  public void autofillSharesToolbarAndReleasesWidthWhenCleared() {
     simulateOnStartInputFlow();
     var container = mAnySoftKeyboardUnderTest.getInputViewContainer();
     var toolbar = new AdvancedLtToolbarAction(
@@ -111,7 +112,19 @@ public class AnySoftKeyboardInlineSuggestionsTest extends AnySoftKeyboardBaseTes
     container.measure(
         View.MeasureSpec.makeMeasureSpec(400, View.MeasureSpec.EXACTLY),
         View.MeasureSpec.makeMeasureSpec(1000, View.MeasureSpec.AT_MOST));
-    Assert.assertEquals(View.GONE, toolsView.getVisibility());
+    container.layout(0, 0, 400, container.getMeasuredHeight());
+    View autofill = container.findViewById(R.id.inline_suggestions_strip_root);
+    Assert.assertEquals(View.VISIBLE, toolsView.getVisibility());
+    Assert.assertTrue(autofill.getWidth() > 0);
+    ImageView icon = autofill.findViewById(R.id.inline_suggestions_strip_icon);
+    TextView count = autofill.findViewById(R.id.inline_suggestions_strip_text);
+    Assert.assertEquals(AdvancedLtTheme.text(container.getContext()),
+        icon.getImageTintList().getDefaultColor());
+    Assert.assertEquals(icon.getImageTintList().getDefaultColor(), count.getCurrentTextColor());
+    Assert.assertEquals(autofill.getTop(), toolsView.getTop());
+    Assert.assertEquals(autofill.getLeft(), toolsView.getRight());
+    int heightWithAutofill = container.getMeasuredHeight();
+    Assert.assertEquals(0, toolsView.getLeft());
 
     Assert.assertFalse(mAnySoftKeyboardUnderTest.onInlineSuggestionsResponse(mockResponse()));
     container.measure(
@@ -119,6 +132,54 @@ public class AnySoftKeyboardInlineSuggestionsTest extends AnySoftKeyboardBaseTes
         View.MeasureSpec.makeMeasureSpec(1000, View.MeasureSpec.AT_MOST));
     Assert.assertNull(container.findViewById(R.id.inline_suggestions_strip_root));
     Assert.assertEquals(View.VISIBLE, toolsView.getVisibility());
+    Assert.assertEquals(400, toolsView.getMeasuredWidth());
+    Assert.assertEquals(heightWithAutofill, container.getMeasuredHeight());
+  }
+
+  @Test
+  public void autofillIconAndCountFollowAllKeyboardThemes() {
+    simulateOnStartInputFlow();
+    var container = mAnySoftKeyboardUnderTest.getInputViewContainer();
+    var factory = com.menny.android.anysoftkeyboard.AnyApplication
+        .getKeyboardThemeFactory(container.getContext());
+    mAnySoftKeyboardUnderTest.onInlineSuggestionsResponse(
+        mockResponse(Mockito.mock(InlineContentView.class)));
+    ImageView icon = container.findViewById(R.id.inline_suggestions_strip_icon);
+    TextView count = container.findViewById(R.id.inline_suggestions_strip_text);
+    for (String id : new String[] {AdvancedLtTheme.DAY, AdvancedLtTheme.NIGHT,
+        AdvancedLtTheme.STEVE_LIGHT, AdvancedLtTheme.STEVE_DARK,
+        AdvancedLtTheme.MATERIAL_YOU_LIGHT, AdvancedLtTheme.MATERIAL_YOU_DARK}) {
+      factory.setAddOnEnabled(id, true);
+      Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
+      Assert.assertEquals(id, factory.getEnabledAddOn().getId());
+      int color = AdvancedLtTheme.text(container.getContext());
+      Assert.assertEquals(id, color, icon.getImageTintList().getDefaultColor());
+      Assert.assertEquals(id, color, count.getCurrentTextColor());
+    }
+  }
+
+  @Test
+  public void passwordAutofillKeepsWordSuggestionControls() {
+    simulateOnStartInputFlow();
+    var container = mAnySoftKeyboardUnderTest.getInputViewContainer();
+    var controls = new lt.klaviatura.advanced.AdvancedLtSuggestionActions(
+        () -> {}, (index, word) -> {});
+    controls.attach(container);
+    controls.setSuggestions(Arrays.asList("labas", "labai"));
+    View more = container.getChildAt(container.getChildCount() - 1);
+    var response = mockResponse(new String[] {View.AUTOFILL_HINT_PASSWORD},
+        Mockito.mock(InlineContentView.class), Mockito.mock(InlineContentView.class),
+        Mockito.mock(InlineContentView.class));
+    Assert.assertTrue(mAnySoftKeyboardUnderTest.onInlineSuggestionsResponse(response));
+    container.measure(View.MeasureSpec.makeMeasureSpec(400, View.MeasureSpec.EXACTLY),
+        View.MeasureSpec.makeMeasureSpec(1000, View.MeasureSpec.AT_MOST));
+    container.layout(0, 0, 400, container.getMeasuredHeight());
+    View autofill = container.findViewById(R.id.inline_suggestions_strip_root);
+    Assert.assertEquals(View.VISIBLE, more.getVisibility());
+    Assert.assertEquals(autofill.getTop(), more.getTop());
+    Assert.assertEquals(autofill.getLeft(), more.getRight());
+    Assert.assertEquals(View.VISIBLE, container.getCandidateView().getVisibility());
+    controls.detach();
   }
 
   @Test
@@ -173,7 +234,7 @@ public class AnySoftKeyboardInlineSuggestionsTest extends AnySoftKeyboardBaseTes
             .getInputViewContainer()
             .findViewById(R.id.inline_suggestions_strip_icon);
     Assert.assertEquals(
-        R.drawable.ic_inline_suggestions,
+        R.drawable.advanced_lt_ic_autofill,
         Shadows.shadowOf(icon.getDrawable()).getCreatedFromResId());
   }
 
@@ -188,7 +249,7 @@ public class AnySoftKeyboardInlineSuggestionsTest extends AnySoftKeyboardBaseTes
             .getInputViewContainer()
             .findViewById(R.id.inline_suggestions_strip_icon);
     Assert.assertEquals(
-        R.drawable.ic_inline_suggestions,
+        R.drawable.advanced_lt_ic_autofill,
         Shadows.shadowOf(icon.getDrawable()).getCreatedFromResId());
   }
 

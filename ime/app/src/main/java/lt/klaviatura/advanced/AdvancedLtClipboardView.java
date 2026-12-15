@@ -36,7 +36,6 @@ public final class AdvancedLtClipboardView extends FrameLayout implements MainCh
 
     default boolean toggleFavorite(int index) { return false; }
 
-    default void onSearch() {}
 
     default void onAddSnippet() {}
 
@@ -153,8 +152,6 @@ public final class AdvancedLtClipboardView extends FrameLayout implements MainCh
 
     findViewById(R.id.advanced_lt_clipboard_close)
         .setOnClickListener(ignored -> listener().onClose());
-    findViewById(R.id.advanced_lt_clipboard_search)
-        .setOnClickListener(ignored -> listener().onSearch());
     findViewById(R.id.advanced_lt_clipboard_add_snippet)
         .setOnClickListener(ignored -> listener().onAddSnippet());
     findViewById(R.id.advanced_lt_clipboard_start_delete)

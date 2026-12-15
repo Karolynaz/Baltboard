@@ -260,6 +260,7 @@ public abstract class AnySoftKeyboardInlineSuggestions extends AnySoftKeyboardSu
     private final List<InlineSuggestion> mCurrentSuggestions;
     @Nullable private TextView mSuggestionsCount;
     private ImageView mSuggestionTypeIcon;
+    private io.reactivex.disposables.Disposable mThemeSubscription;
 
     InlineSuggestionsAction(
         Function<List<InlineSuggestion>, Void> showSuggestionsFunction,
@@ -284,6 +285,15 @@ public abstract class AnySoftKeyboardInlineSuggestions extends AnySoftKeyboardSu
 
       mSuggestionsCount = root.findViewById(R.id.inline_suggestions_strip_text);
       mSuggestionTypeIcon = root.findViewById(R.id.inline_suggestions_strip_icon);
+      if (mThemeSubscription != null) mThemeSubscription.dispose();
+      mThemeSubscription = com.anysoftkeyboard.theme.KeyboardThemeFactory
+          .observeCurrentTheme(parent.getContext())
+          .subscribe(theme -> {
+            int color = lt.klaviatura.advanced.AdvancedLtTheme.isLightTheme(theme.getId())
+                ? android.graphics.Color.rgb(51, 51, 51) : android.graphics.Color.WHITE;
+            mSuggestionTypeIcon.setImageTintList(android.content.res.ColorStateList.valueOf(color));
+            mSuggestionsCount.setTextColor(color);
+          });
       updateSuggestionsCountView();
       return root;
     }
@@ -291,6 +301,9 @@ public abstract class AnySoftKeyboardInlineSuggestions extends AnySoftKeyboardSu
     @Override
     public void onRemoved() {
       mCurrentSuggestions.clear();
+      if (mThemeSubscription != null) mThemeSubscription.dispose();
+      mThemeSubscription = null;
+      mSuggestionTypeIcon = null;
       mSuggestionsCount = null;
     }
 
@@ -324,15 +337,14 @@ public abstract class AnySoftKeyboardInlineSuggestions extends AnySoftKeyboardSu
               }
             }
           }
-          // setting the highest priority icon
-          mSuggestionTypeIcon.setImageResource(icon.drawable);
         }
+        mSuggestionTypeIcon.setImageResource(icon.drawable);
       }
     }
   }
 
   private static enum IconType {
-    Generic(0, R.drawable.ic_inline_suggestions),
+    Generic(0, R.drawable.advanced_lt_ic_autofill),
     AI(1, R.drawable.ic_inline_suggestions_ai),
     SMART_REPLY(2, R.drawable.ic_inline_suggestions_ai_reply);
 

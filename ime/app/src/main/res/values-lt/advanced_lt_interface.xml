@@ -18,7 +18,6 @@
     <string name="advanced_lt_suggestions_more">Rodyti visus siūlymus</string>
     <string name="advanced_lt_clipboard_back_to_keyboard">Grįžti į klaviatūrą</string>
     <string name="advanced_lt_clipboard_choose_to_delete">Pasirinkti iškarpas trynimui</string>
-    <string name="advanced_lt_clipboard_search">Ieškoti iškarpinėje</string>
     <string name="advanced_lt_clipboard_add_snippet">Pridėti šabloną</string>
     <string name="advanced_lt_backup_ai_toolbar_provider">AI instrukcijos ir įrankių juosta</string>
     <string name="advanced_lt_backup_pinned_clipboard_provider">Prisegti iškarpinės šablonai</string>

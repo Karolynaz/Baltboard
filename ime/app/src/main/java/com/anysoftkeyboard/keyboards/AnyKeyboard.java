@@ -406,6 +406,15 @@ public abstract class AnyKeyboard extends Keyboard {
     mKeyboardCondenser = new KeyboardCondenser(askContext, this);
   }
 
+  private boolean hasAllDigits() {
+    int digits = 0;
+    for (Key key : getKeys()) {
+      int code = key.getPrimaryCode();
+      if (code >= '0' && code <= '9') digits |= 1 << (code - '0');
+    }
+    return Integer.bitCount(digits) == 10;
+  }
+
   protected void addGenericRows(
       @NonNull final KeyboardDimens keyboardDimens,
       @NonNull KeyboardExtension topRowPlugin,
@@ -414,7 +423,11 @@ public abstract class AnyKeyboard extends Keyboard {
         KeyboardPrefs.disallowGenericRowOverride(mLocalContext);
     mGenericRowsHeight = 0;
     boolean addTopRow = !mTopRowWasCreated || disallowGenericRowsOverride;
-    if (isAlphabetKeyboard()) {
+    // Some wide keypads omit EDGE_TOP. Never duplicate digits on a numeric or
+    // symbols layout, even when the alphabet's number row is set to "always".
+    if (this instanceof GenericKeyboard && hasAllDigits()) {
+      addTopRow = false;
+    } else if (isAlphabetKeyboard()) {
       final String numberRowMode =
           DirectBootAwareSharedPreferences.create(mLocalContext)
               .getString(
@@ -638,7 +651,9 @@ public abstract class AnyKeyboard extends Keyboard {
       Resources res,
       XmlResourceParser parser,
       @KeyboardRowModeId int rowMode) {
-    Row aRow = super.createRowFromXml(resourceMapping, res, parser, rowMode);
+    // Address bars are also search fields. Use the same XML rows as plain text.
+    Row aRow = super.createRowFromXml(resourceMapping, res, parser,
+        rowMode == KEYBOARD_ROW_MODE_URL ? KEYBOARD_ROW_MODE_NORMAL : rowMode);
     if (aRow != null) {
       if ((aRow.rowEdgeFlags & Keyboard.EDGE_TOP) != 0) {
         mTopRowWasCreated = true;

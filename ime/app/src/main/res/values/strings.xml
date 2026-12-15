@@ -23,7 +23,6 @@
     <string name="advanced_lt_suggestions_more">Show all suggestions</string>
     <string name="advanced_lt_clipboard_back_to_keyboard">Back to keyboard</string>
     <string name="advanced_lt_clipboard_choose_to_delete">Select clips to delete</string>
-    <string name="advanced_lt_clipboard_search">Search clipboard</string>
     <string name="advanced_lt_clipboard_add_snippet">Add pinned snippet</string>
     <string name="advanced_lt_backup_ai_toolbar_provider">AI instructions &amp; toolbar</string>
     <string name="advanced_lt_backup_pinned_clipboard_provider">Pinned clipboard snippets</string>

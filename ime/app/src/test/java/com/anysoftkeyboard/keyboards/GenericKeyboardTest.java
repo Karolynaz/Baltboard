@@ -45,7 +45,8 @@ public class GenericKeyboardTest {
             Keyboard.KEYBOARD_ROW_MODE_NORMAL);
     keyboard.loadKeyboard(SIMPLE_KeyboardDimens, mTopRow, mBottomRow);
 
-    Assert.assertEquals(-2, keyboard.getKeys().get(0).getPrimaryCode());
+    final var normalCodes = keyboard.getKeys().stream().map(Keyboard.Key::getPrimaryCode).toList();
+    Assert.assertEquals((int) '1', normalCodes.get(0).intValue());
 
     keyboard =
         new GenericKeyboard(
@@ -58,7 +59,8 @@ public class GenericKeyboardTest {
             Keyboard.KEYBOARD_ROW_MODE_PASSWORD);
     keyboard.loadKeyboard(SIMPLE_KeyboardDimens, mTopRow, mBottomRow);
 
-    Assert.assertEquals(-2, keyboard.getKeys().get(0).getPrimaryCode());
+    Assert.assertEquals(Keyboard.KEYBOARD_ROW_MODE_NORMAL, keyboard.getKeyboardMode());
+    Assert.assertEquals(normalCodes, keyboard.getKeys().stream().map(Keyboard.Key::getPrimaryCode).toList());
   }
 
   @Test
@@ -89,19 +91,21 @@ public class GenericKeyboardTest {
             Keyboard.KEYBOARD_ROW_MODE_NORMAL);
     anyKeyboard.loadKeyboard(SIMPLE_KeyboardDimens, mTopRow, mBottomRow);
 
-    final int indexAfterTopRow = 4;
+    final var previewKeys = anyKeyboard.getKeys().stream()
+        .filter(key -> key.row.mParent == anyKeyboard).toList();
+    Assert.assertEquals(4, previewKeys.size());
 
     Assert.assertFalse(anyKeyboard.showPreview);
-    Assert.assertEquals(52, anyKeyboard.getKeys().get(indexAfterTopRow).getPrimaryCode());
-    Assert.assertFalse(anyKeyboard.getKeys().get(indexAfterTopRow).showPreview);
+    Assert.assertEquals(52, previewKeys.get(0).getPrimaryCode());
+    Assert.assertFalse(previewKeys.get(0).showPreview);
     // overrides locally
-    Assert.assertEquals(53, anyKeyboard.getKeys().get(indexAfterTopRow + 1).getPrimaryCode());
-    Assert.assertFalse(anyKeyboard.getKeys().get(indexAfterTopRow + 1).showPreview);
+    Assert.assertEquals(53, previewKeys.get(1).getPrimaryCode());
+    Assert.assertFalse(previewKeys.get(1).showPreview);
     // overrides locally
-    Assert.assertEquals(54, anyKeyboard.getKeys().get(indexAfterTopRow + 2).getPrimaryCode());
-    Assert.assertTrue(anyKeyboard.getKeys().get(indexAfterTopRow + 2).showPreview);
-    Assert.assertEquals(47, anyKeyboard.getKeys().get(indexAfterTopRow + 3).getPrimaryCode());
-    Assert.assertFalse(anyKeyboard.getKeys().get(indexAfterTopRow + 3).showPreview);
+    Assert.assertEquals(54, previewKeys.get(2).getPrimaryCode());
+    Assert.assertTrue(previewKeys.get(2).showPreview);
+    Assert.assertEquals(47, previewKeys.get(3).getPrimaryCode());
+    Assert.assertFalse(previewKeys.get(3).showPreview);
   }
 
   @Test
@@ -117,15 +121,17 @@ public class GenericKeyboardTest {
             Keyboard.KEYBOARD_ROW_MODE_NORMAL);
     anyKeyboard.loadKeyboard(SIMPLE_KeyboardDimens, mTopRow, mBottomRow);
 
-    final int indexAfterTopRow = 4;
+    final var previewKeys = anyKeyboard.getKeys().stream()
+        .filter(key -> key.row.mParent == anyKeyboard).toList();
+    Assert.assertEquals(4, previewKeys.size());
 
     Assert.assertTrue(anyKeyboard.showPreview);
-    Assert.assertTrue(anyKeyboard.getKeys().get(indexAfterTopRow).showPreview);
+    Assert.assertTrue(previewKeys.get(0).showPreview);
     // overrides locally
-    Assert.assertFalse(anyKeyboard.getKeys().get(indexAfterTopRow + 1).showPreview);
+    Assert.assertFalse(previewKeys.get(1).showPreview);
     // overrides locally
-    Assert.assertTrue(anyKeyboard.getKeys().get(indexAfterTopRow + 2).showPreview);
-    Assert.assertTrue(anyKeyboard.getKeys().get(indexAfterTopRow + 3).showPreview);
+    Assert.assertTrue(previewKeys.get(2).showPreview);
+    Assert.assertTrue(previewKeys.get(3).showPreview);
   }
 
   @Test
@@ -141,14 +147,16 @@ public class GenericKeyboardTest {
             Keyboard.KEYBOARD_ROW_MODE_NORMAL);
     anyKeyboard.loadKeyboard(SIMPLE_KeyboardDimens, mTopRow, mBottomRow);
 
-    final int indexAfterTopRow = 4;
+    final var previewKeys = anyKeyboard.getKeys().stream()
+        .filter(key -> key.row.mParent == anyKeyboard).toList();
+    Assert.assertEquals(4, previewKeys.size());
 
     Assert.assertTrue(anyKeyboard.showPreview);
-    Assert.assertTrue(anyKeyboard.getKeys().get(indexAfterTopRow).showPreview);
+    Assert.assertTrue(previewKeys.get(0).showPreview);
     // overrides locally
-    Assert.assertFalse(anyKeyboard.getKeys().get(indexAfterTopRow + 1).showPreview);
+    Assert.assertFalse(previewKeys.get(1).showPreview);
     // overrides locally
-    Assert.assertTrue(anyKeyboard.getKeys().get(indexAfterTopRow + 2).showPreview);
-    Assert.assertTrue(anyKeyboard.getKeys().get(indexAfterTopRow + 3).showPreview);
+    Assert.assertTrue(previewKeys.get(2).showPreview);
+    Assert.assertTrue(previewKeys.get(3).showPreview);
   }
 }

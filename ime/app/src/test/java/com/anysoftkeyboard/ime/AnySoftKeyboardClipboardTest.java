@@ -51,6 +51,24 @@ public class AnySoftKeyboardClipboardTest extends AnySoftKeyboardBaseTest {
   }
 
   @Test @Config(sdk = 28)
+  public void deletingHistoryPreservesNewPrivateClip() {
+    mClipboardManager.setPrimaryClip(ClipData.newPlainText("Old", "old"));
+    Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
+    ClipData clip = ClipData.newPlainText("Sensitive", "private value");
+    android.os.PersistableBundle extras = new android.os.PersistableBundle();
+    extras.putBoolean("android.content.extra.IS_SENSITIVE", true);
+    clip.getDescription().setExtras(extras);
+    mClipboardManager.setPrimaryClip(clip);
+    Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
+    com.anysoftkeyboard.devicespecific.Clipboard history =
+        org.robolectric.util.ReflectionHelpers.getField(mAnySoftKeyboardUnderTest, "mClipboard");
+    Assert.assertEquals("old", history.getText(0));
+    history.deleteEntry(0);
+    Assert.assertEquals(0, history.getClipboardEntriesCount());
+    Assert.assertEquals("private value", mClipboardManager.getPrimaryClip().getItemAt(0).getText());
+  }
+
+  @Test @Config(sdk = 28)
   public void sensitiveClipboardDoesNotBecomeHistoryOrSuggestion() {
     ClipData clip = ClipData.newPlainText("Sensitive", "private value");
     android.os.PersistableBundle extras = new android.os.PersistableBundle();
