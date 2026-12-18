@@ -15,6 +15,9 @@ public final class AdvancedLtBackspaceButton extends ImageButton {
   private OnKeyboardActionListener mListener;
   private boolean mHolding;
   private int mPointerId = -1;
+  private boolean mUseKeyRepeat = true;
+  private int mLongPressTimeoutMs = 350;
+  private boolean mRepeatPrefsLoaded;
   private final Runnable mRepeat = new Runnable() {
     @Override public void run() {
       if (!mHolding || mListener == null || !isShown() || !isEnabled()) { stop(); return; }
@@ -34,12 +37,41 @@ public final class AdvancedLtBackspaceButton extends ImageButton {
     setTranslationX(-5f);
     refreshTheme();
   }
+
+  private void loadRepeatPrefs() {
+    final SharedPreferences prefs = DirectBootAwareSharedPreferences.create(getContext());
+    mUseKeyRepeat = prefs.getBoolean(
+        getContext().getString(R.string.settings_key_use_key_repeat),
+        getResources().getBoolean(R.bool.settings_default_use_key_repeat));
+    int delay = 350;
+    try {
+      delay = Integer.parseInt(prefs.getString(
+          getContext().getString(R.string.settings_key_long_press_timeout),
+          getContext().getString(R.string.settings_default_long_press_timeout)));
+    } catch (NumberFormatException ignored) {
+    }
+    mLongPressTimeoutMs = Math.max(1, delay);
+    mRepeatPrefsLoaded = true;
+  }
+
   public void bind(OnKeyboardActionListener listener) { stop(); mListener = listener; }
   public void refreshTheme() {
     AdvancedLtTheme.tintContents(this);
+    final String activeId =
+        com.menny.android.anysoftkeyboard.AnyApplication.getKeyboardThemeFactory(getContext())
+            .getEnabledAddOn()
+            .getId();
+    final int idleColor;
+    if (AdvancedLtTheme.DAY.equals(activeId)) {
+      idleColor = 0xffdddddd;
+    } else if (AdvancedLtTheme.NIGHT.equals(activeId)) {
+      idleColor = 0xff444444;
+    } else {
+      idleColor = AdvancedLtTheme.card(getContext());
+    }
     android.graphics.drawable.GradientDrawable background = AdvancedLtTheme.rounded(getContext(), false);
     background.setCornerRadius(dp(28));
-    background.setColor(AdvancedLtTheme.isDay(getContext()) ? 0xffdddddd : 0xff444444);
+    background.setColor(idleColor);
     background.setStroke(0, android.graphics.Color.TRANSPARENT);
     android.graphics.drawable.StateListDrawable states = new android.graphics.drawable.StateListDrawable();
     android.graphics.drawable.GradientDrawable pressed = AdvancedLtTheme.rounded(getContext(), true);
@@ -64,14 +96,9 @@ public final class AdvancedLtBackspaceButton extends ImageButton {
         if (parent != null) parent.requestDisallowInterceptTouchEvent(true);
         mListener.onPress(KeyCodes.DELETE);
         sendDelete();
-        SharedPreferences prefs = DirectBootAwareSharedPreferences.create(getContext());
-        if (prefs.getBoolean(getContext().getString(R.string.settings_key_use_key_repeat),
-            getResources().getBoolean(R.bool.settings_default_use_key_repeat))) {
-          int delay = 350;
-          try { delay = Integer.parseInt(prefs.getString(getContext().getString(R.string.settings_key_long_press_timeout),
-              getContext().getString(R.string.settings_default_long_press_timeout))); }
-          catch (NumberFormatException ignored) { }
-          postDelayed(mRepeat, Math.max(1, delay));
+        if (!mRepeatPrefsLoaded) loadRepeatPrefs();
+        if (mUseKeyRepeat) {
+          postDelayed(mRepeat, mLongPressTimeoutMs);
         }
         return true;
       case MotionEvent.ACTION_MOVE:
@@ -105,6 +132,12 @@ public final class AdvancedLtBackspaceButton extends ImageButton {
     mPointerId = -1;
     setPressed(false);
   }
+  @Override
+  protected void onAttachedToWindow() {
+    super.onAttachedToWindow();
+    loadRepeatPrefs();
+  }
+
   @Override protected void onDetachedFromWindow() { stop(); super.onDetachedFromWindow(); }
   @Override public void onWindowFocusChanged(boolean focused) {
     if (!focused) stop();

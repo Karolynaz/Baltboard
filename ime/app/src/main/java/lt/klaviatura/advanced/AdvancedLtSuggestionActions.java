@@ -68,12 +68,14 @@ public final class AdvancedLtSuggestionActions {
     container.addStripAction(mMoreProvider, false);
     if (mThemeSubscription != null) mThemeSubscription.dispose();
     mThemeSubscription = com.anysoftkeyboard.theme.KeyboardThemeFactory.observeCurrentTheme(container.getContext())
-        .subscribe(theme -> {
-          dismissPopup();
-          if (mBackButton != null) AdvancedLtTheme.tintContents(mBackButton);
-          if (mMoreButton != null) AdvancedLtTheme.tintContents(mMoreButton);
-          updateMoreBackground();
-        });
+        .subscribe(
+            theme -> {
+              dismissPopup();
+              if (mBackButton != null) AdvancedLtTheme.tintContents(mBackButton);
+              if (mMoreButton != null) AdvancedLtTheme.tintContents(mMoreButton);
+              updateMoreBackground();
+            },
+            com.anysoftkeyboard.rx.GenericOnError.onError("AdvancedLtSuggestionActions theme"));
     updateVisibility();
   }
 

@@ -58,25 +58,25 @@ public final class AdvancedLtAiPresets {
                   "shorten",
                   "Sutrumpinti",
                   "Shorten",
-                  "Make the supplied text concise and clear while preserving the meaning and language. Output only the shortened text.",
+                  "Make the supplied text concise and clear while preserving the meaning and language.",
                   false),
               new Preset(
                   "formal",
                   "Formalus tonas",
                   "Formal tone",
-                  "Rewrite the supplied text in a polite, formal, professional tone in the same language. Output only the rewritten text.",
+                  "Rewrite the supplied text in a polite, formal, professional tone in the same language.",
                   false),
               new Preset(
                   "friendly",
                   "Draugiškas tonas",
                   "Friendly tone",
-                  "Rewrite the supplied text in a warm, natural, friendly tone in the same language. Output only the rewritten text.",
+                  "Rewrite the supplied text in a warm, natural, friendly tone in the same language.",
                   false),
               new Preset(
                   "bullets",
                   "Paversti sąrašu",
                   "Bullet points",
-                  "Organize the supplied text into clear bullet points in the same language without losing details. Output only the list.",
+                  "Organize the supplied text into clear bullet points in the same language without losing details.",
                   false)));
 
   private static final List<String> DEFAULT_SELECTED =

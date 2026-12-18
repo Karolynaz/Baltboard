@@ -97,6 +97,7 @@ public class SoftKeyboard extends PublicNotices {
   private final Handler mClipboardHintHandler = new Handler(Looper.getMainLooper());
   private long mConsumedClipboardTimestamp;
   private PopupWindow mQuickSettings;
+  @Nullable private android.widget.PopupMenu mAiPresetsMenu;
   private Window mTransparentWindow;
   private Drawable mOpaqueWindowBackground;
   private int mOpaqueWindowFormat;
@@ -149,11 +150,13 @@ public class SoftKeyboard extends PublicNotices {
   @Override
   public void onDestroy() {
     dismissQuickSettings();
+    dismissAiPresetsMenu();
     mClipboardHintHandler.removeCallbacks(mRefreshClipboardHint);
     mInputSessionId++;
     if (mGeminiClient != null) mGeminiClient.close();
     closeTextEditPanel(false);
     closeRewrite(false);
+    closeAdvancedLtClipboard(false);
     detachToolbar();
     mTransparentWindow = null;
     mOpaqueWindowBackground = null;
@@ -196,6 +199,7 @@ public class SoftKeyboard extends PublicNotices {
   @Override
   public void onConfigurationChanged(Configuration configuration) {
     dismissQuickSettings();
+    dismissAiPresetsMenu();
     super.onConfigurationChanged(configuration);
     if (!BuildConfig.TESTING_BUILD && getInputView() instanceof View keyboard) {
       keyboard.post(() -> {
@@ -268,6 +272,7 @@ public class SoftKeyboard extends PublicNotices {
   @Override
   public void onFinishInputView(boolean finishingInput) {
     dismissQuickSettings();
+    dismissAiPresetsMenu();
     mClipboardHintHandler.removeCallbacks(mRefreshClipboardHint);
     mInputSessionId++;
     closeTextEditPanel(false);
@@ -362,7 +367,7 @@ public class SoftKeyboard extends PublicNotices {
     }
     inputViewContainer.removeView(mAdvancedLtClipboardView);
     mAdvancedLtClipboardView = null;
-    inputViewContainer.setActionsStripVisibility(true);
+    if (reshowStandardKeyboard) inputViewContainer.setActionsStripVisibility(true);
     updateBackCallbackState();
     return true;
   }
@@ -403,7 +408,7 @@ public class SoftKeyboard extends PublicNotices {
       if (description == null) return;
       long copiedAt = description.getTimestamp();
       long age = System.currentTimeMillis() - copiedAt;
-      if (copiedAt <= 0 || copiedAt == mConsumedClipboardTimestamp || age < 0 || age >= 300_000L) return;
+      if (copiedAt <= 0 || copiedAt == mConsumedClipboardTimestamp || age < -5_000L || age >= 300_000L) return;
       if (description.getExtras() != null
           && description.getExtras().getBoolean("android.content.extra.IS_SENSITIVE", false)) return;
       ClipData clip = manager.getPrimaryClip();
@@ -417,13 +422,13 @@ public class SoftKeyboard extends PublicNotices {
           classification.type == ClipboardContentClassifier.Type.OTP && classification.value != null
               ? classification.value
               : pasteText;
-      final String chipText = switch (classification.type) {
-        case OTP -> "🔑 " + targetPaste;
-        case URL -> "🔗 " + pasteText;
-        case EMAIL -> "✉ " + pasteText;
-        default -> pasteText;
-      };
-      mAdvancedLtToolbar.setClipboardHint(chipText, () -> {
+      final String chipText =
+          classification.type == ClipboardContentClassifier.Type.OTP ? targetPaste : pasteText;
+      final int chipIcon =
+          classification.type == ClipboardContentClassifier.Type.OTP
+              ? R.drawable.advanced_lt_ic_autofill
+              : R.drawable.advanced_lt_ic_clipboard;
+      mAdvancedLtToolbar.setClipboardHint(chipText, chipIcon, () -> {
         if (pasteClipboardText(targetPaste)) {
           mConsumedClipboardTimestamp = copiedAt;
           refreshClipboardHint();
@@ -432,7 +437,7 @@ public class SoftKeyboard extends PublicNotices {
         mConsumedClipboardTimestamp = copiedAt;
         refreshClipboardHint();
       });
-      mClipboardHintHandler.postDelayed(mRefreshClipboardHint, 300_000L - age);
+      mClipboardHintHandler.postDelayed(mRefreshClipboardHint, Math.max(1_000L, 300_000L - Math.max(0L, age)));
     } catch (SecurityException ignored) {
       // The editor may have lost focus while Android was granting clipboard access.
     }
@@ -446,6 +451,8 @@ public class SoftKeyboard extends PublicNotices {
   @Override
   protected void switchToQuickTextKeyboard() {
     closeTextEditPanel(false);
+    closeRewrite(false);
+    closeAdvancedLtClipboard(false);
     super.switchToQuickTextKeyboard();
   }
 
@@ -673,8 +680,8 @@ public class SoftKeyboard extends PublicNotices {
       int newSelEnd,
       int candidatesStart,
       int candidatesEnd) {
-    if (newSelStart != oldSelStart
-        && (newSelStart < candidatesStart || newSelStart > candidatesEnd)) {
+    if ((newSelStart != oldSelStart || newSelEnd != oldSelEnd)
+        && (newSelStart != newSelEnd || newSelStart < candidatesStart || newSelStart > candidatesEnd)) {
       mSuppressSuggestionsForCurrentWord = false;
       mSawWordBoundaryAfterSuppression = false;
     }
@@ -786,7 +793,16 @@ public class SoftKeyboard extends PublicNotices {
     final int width = Math.min(Math.round(360 * density),
         anchor.getRootView().getWidth() - Math.round(24 * density));
     if (width <= 0 || !anchor.isAttachedToWindow()) return false;
-    final PopupWindow popup = new PopupWindow(scroll, width, ViewGroup.LayoutParams.WRAP_CONTENT, true);
+    final int maxHeight = Math.max(dp(180),
+        Math.round(getResources().getDisplayMetrics().heightPixels * 0.45f));
+    scroll.measure(
+        View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+        View.MeasureSpec.makeMeasureSpec(maxHeight, View.MeasureSpec.AT_MOST));
+    final int height = scroll.getMeasuredHeight() > 0
+        ? Math.min(scroll.getMeasuredHeight(), maxHeight)
+        : ViewGroup.LayoutParams.WRAP_CONTENT;
+    final PopupWindow popup = new PopupWindow(scroll, width, height, false);
+    popup.setInputMethodMode(PopupWindow.INPUT_METHOD_NOT_NEEDED);
     popup.setOutsideTouchable(true);
     popup.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
     popup.setElevation(10 * density);
@@ -800,9 +816,17 @@ public class SoftKeyboard extends PublicNotices {
     if (mQuickSettings != null) mQuickSettings.dismiss();
   }
 
+  private void dismissAiPresetsMenu() {
+    if (mAiPresetsMenu != null) {
+      mAiPresetsMenu.dismiss();
+      mAiPresetsMenu = null;
+    }
+  }
+
   private boolean showAiPresetsMenu(View anchor) {
     final List<AdvancedLtAiPresets.Preset> presets = AdvancedLtAiPresets.getSelectedPresets(this);
     if (presets.isEmpty()) return false;
+    dismissAiPresetsMenu();
     final boolean lt = AdvancedLtTheme.isLithuanian(this);
     final var popup = new android.widget.PopupMenu(anchor.getContext(), anchor);
     for (int i = 0; i < presets.size(); i++) {
@@ -816,6 +840,10 @@ public class SoftKeyboard extends PublicNotices {
       }
       return false;
     });
+    popup.setOnDismissListener(ignored -> {
+      if (mAiPresetsMenu == popup) mAiPresetsMenu = null;
+    });
+    mAiPresetsMenu = popup;
     popup.show();
     return true;
   }
@@ -1002,7 +1030,7 @@ public class SoftKeyboard extends PublicNotices {
       return;
     }
     mActiveAiCapture = capture;
-    runActiveAiRequest(panel, capture);
+    runActiveAiRequest(panel, capture, provider, key);
   }
 
   private void runActiveAiRequest(
@@ -1011,6 +1039,16 @@ public class SoftKeyboard extends PublicNotices {
         getSharedPreferences(AdvancedLtSettingsActivity.PREFS_NAME, MODE_PRIVATE);
     final String provider = prefs.getString(AdvancedLtSettingsActivity.PREF_PROVIDER, "gemini");
     final String key = new SecretStore(this, provider).get();
+    runActiveAiRequest(panel, capture, provider, key);
+  }
+
+  private void runActiveAiRequest(
+      @NonNull lt.klaviatura.advanced.AdvancedLtRewriteView panel,
+      @NonNull TextCapture capture,
+      @NonNull String provider,
+      @Nullable String key) {
+    final android.content.SharedPreferences prefs =
+        getSharedPreferences(AdvancedLtSettingsActivity.PREFS_NAME, MODE_PRIVATE);
     if (TextUtils.isEmpty(key)) {
       panel.message(
           checkText(
@@ -1077,7 +1115,7 @@ public class SoftKeyboard extends PublicNotices {
           (translate
                   ? checkText("Negaliu išversti šio teksto. ", "Could not translate this text. ")
                   : checkText("Negaliu pataisyti šio teksto. ", "Could not correct this text. "))
-              + result.error,
+              + localizeAiError(result.error),
           () -> runActiveAiRequest(panel, capture));
     } else if (capture.text.equals(result.text)) {
       panel.message(
@@ -1093,6 +1131,31 @@ public class SoftKeyboard extends PublicNotices {
             if (replaceCapturedText(capture, result.text)) closeRewrite(true);
           });
     }
+  }
+
+  private String localizeAiError(@Nullable String error) {
+    if (error == null) return "";
+    if (!AdvancedLtTheme.isLithuanian(this)) return error;
+    return switch (error) {
+      case "Enter an API key in settings." -> "Įveskite API raktą nustatymuose.";
+      case "Enter a model ID in settings." -> "Įveskite modelio ID nustatymuose.";
+      case "Unsupported provider." -> "Nepalaikomas AI tiekėjas.";
+      case "Invalid model name." -> "Neteisingas modelio pavadinimas.";
+      case "Request limit reached. Please try later." ->
+          "Viršytas užklausų limitas. Bandykite vėliau.";
+      case "Connection failed or the response was invalid. Please try again." ->
+          "Nepavyko prisijungti arba gautas netinkamas atsakymas. Bandykite dar kartą.";
+      case "Incomplete response. Text was not changed." ->
+          "Atsakymas nebaigtas. Tekstas nepakeistas.";
+      case "Invalid response. Text was not changed." ->
+          "Netinkamas atsakymas. Tekstas nepakeistas.";
+      case "The response was incomplete or blocked. Text was not changed." ->
+          "Atsakymas nebaigtas arba užblokuotas. Tekstas nepakeistas.";
+      case "Gemini could not correct this text." ->
+          "„Gemini“ negalėjo apdoroti šio teksto.";
+      case "Could not process this text." -> "Nepavyko apdoroti šio teksto.";
+      default -> error;
+    };
   }
 
   private boolean copyRewriteResult(String text) {
@@ -1144,9 +1207,16 @@ public class SoftKeyboard extends PublicNotices {
 
   private static boolean commitReplacement(
       InputConnection connection, TextCapture capture, String correctedText) {
-    if (capture.start < 0 || !connection.finishComposingText()) return false;
+    if (!capture.selection && capture.start < 0) return false;
+    if (!connection.finishComposingText()) return false;
     final var state = editorSnapshot(connection);
-    if (state == null) return false;
+    if (state == null) {
+      return capture.selection
+          && capture.start < 0
+          && TextUtils.equals(connection.getSelectedText(0), capture.text)
+          && connection.commitText(correctedText, 1);
+    }
+    if (capture.start < 0) return false;
     final int start = state.startOffset + Math.min(state.selectionStart, state.selectionEnd);
     final int end = state.startOffset + Math.max(state.selectionStart, state.selectionEnd);
     final int cursor = capture.start + capture.left.length();

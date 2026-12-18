@@ -137,7 +137,7 @@ public class WordsSQLiteConnection extends SQLiteOpenHelper {
           values.put(Words.LOCALE, TextUtils.isEmpty(mCurrentLocale) ? null : mCurrentLocale);
           db.insertOrThrow(TABLE_NAME, null, values);
         }
-        if (renaming && db.delete(TABLE_NAME, wordFilter(), wordArgs(original)) != 1) return false;
+        if (renaming && db.delete(TABLE_NAME, wordFilter(), wordArgs(original)) == 0) return false;
         db.setTransactionSuccessful();
         return true;
       } finally {

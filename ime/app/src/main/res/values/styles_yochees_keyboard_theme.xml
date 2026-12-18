@@ -124,9 +124,9 @@
         <item name="hintTextSize">0px</item>
 
         <!-- suggestion strip -->
-        <item name="suggestionNormalTextColor">#888</item>
+        <item name="suggestionNormalTextColor">#E2E2E6</item>
         <item name="suggestionRecommendedTextColor">#FFF</item>
-        <item name="suggestionOthersTextColor">#888</item>
+        <item name="suggestionOthersTextColor">#C4C4CC</item>
         <item name="suggestionSelectionHighlight">@drawable/dark_candidate_selected_background</item>
         <item name="suggestionTextSize">@dimen/candidate_font_height</item>
         <item name="suggestionBackgroundImage">@drawable/yochees_dark_main_background</item>
@@ -202,9 +202,9 @@
         <item name="hintTextSize">0px</item>
 
         <!-- suggestion strip -->
-        <item name="suggestionNormalTextColor">#888</item>
+        <item name="suggestionNormalTextColor">#2C2C32</item>
         <item name="suggestionRecommendedTextColor">#000</item>
-        <item name="suggestionOthersTextColor">#888</item>
+        <item name="suggestionOthersTextColor">#4C4C54</item>
         <item name="suggestionTextSize">@dimen/candidate_font_height</item>
         <item name="suggestionBackgroundImage">@drawable/yochees_light_main_background</item>
         <item name="suggestionCloseImage">@drawable/close_suggestions_light</item>

@@ -418,6 +418,15 @@ public abstract class AnySoftKeyboard extends AnySoftKeyboardColorizeNavBar {
   }
 
   @Override
+  protected boolean isInnerWordCharacter(int code) {
+    if (Character.isLetter(code) || super.isAlphabet(code)) return true;
+    final AnyKeyboard currentAlphabetKeyboard = getCurrentAlphabetKeyboard();
+    return currentAlphabetKeyboard != null
+        && (currentAlphabetKeyboard.isStartOfWordLetter(code)
+            || currentAlphabetKeyboard.isInnerWordLetter(code));
+  }
+
+  @Override
   public void onMultiTapStarted() {
     final InputConnection ic = getCurrentInputConnection();
     if (ic != null) {

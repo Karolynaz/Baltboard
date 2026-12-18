@@ -33,6 +33,7 @@ import lt.klaviatura.advanced.BaltboardClipboardStore.StoredEntry;
 
 public class ClipboardV11 implements Clipboard {
   private static final int MAX_ENTRIES_COUNT = 25;
+  private static final int MAX_ENTRY_LENGTH = 50_000;
   public static final String HISTORY_PREFS_NAME = "advanced_lt_clipboard_history";
   public static final String HISTORY_PREFS_KEY = "entries";
   public static final String SNIPPETS_VERSION_KEY = "snippets_version";
@@ -57,7 +58,7 @@ public class ClipboardV11 implements Clipboard {
   }
 
   @Override
-  public void setClipboardUpdatedListener(@Nullable ClipboardUpdatedListener listener) {
+  public synchronized void setClipboardUpdatedListener(@Nullable ClipboardUpdatedListener listener) {
     if (mListenerWasConfigured && mClipboardEntryAddedListener != listener) {
       mEntries.removeIf(entry -> !mFavorites.contains(normalizedText(entry)));
       persistHistory();
@@ -72,7 +73,7 @@ public class ClipboardV11 implements Clipboard {
   }
 
   @Override
-  public CharSequence getText(int entryIndex) {
+  public synchronized CharSequence getText(int entryIndex) {
     return mEntries.get(entryIndex);
   }
 
@@ -82,18 +83,18 @@ public class ClipboardV11 implements Clipboard {
   }
 
   @Override
-  public int getClipboardEntriesCount() {
+  public synchronized int getClipboardEntriesCount() {
     return mEntries.size();
   }
 
   @Override
-  public boolean isFavorite(int entryIndex) {
+  public synchronized boolean isFavorite(int entryIndex) {
     if (entryIndex < 0 || entryIndex >= mEntries.size()) return false;
     return mFavorites.contains(normalizedText(mEntries.get(entryIndex)));
   }
 
   @Override
-  public boolean toggleFavorite(int entryIndex) {
+  public synchronized boolean toggleFavorite(int entryIndex) {
     if (entryIndex < 0 || entryIndex >= mEntries.size()) return false;
     final String text = normalizedText(mEntries.get(entryIndex));
     final boolean selected = mFavorites.add(text);
@@ -103,7 +104,8 @@ public class ClipboardV11 implements Clipboard {
   }
 
   @Override
-  public void deleteEntry(int entryIndex) {
+  public synchronized void deleteEntry(int entryIndex) {
+    if (entryIndex < 0 || entryIndex >= mEntries.size()) return;
     CharSequence removed = mEntries.remove(entryIndex);
     mFavorites.remove(normalizedText(removed));
     persistHistory();
@@ -125,9 +127,8 @@ public class ClipboardV11 implements Clipboard {
   }
 
   @Override
-  public void deleteAllEntries() {
-    mEntries.clear();
-    mFavorites.clear();
+  public synchronized void deleteAllEntries() {
+    mEntries.removeIf(entry -> !mFavorites.contains(normalizedText(entry)));
     persistHistory();
     clearPrimaryClip();
   }
@@ -161,6 +162,9 @@ public class ClipboardV11 implements Clipboard {
         final var text = getTextFromClipItem(cp.getItemAt(0));
         if (!TextUtils.isEmpty(text)) {
           final String storedText = text.toString();
+          if (storedText.length() > MAX_ENTRY_LENGTH) {
+            return;
+          }
           for (int index = mEntries.size() - 1; index >= 0; index--) {
             if (entriesMatch(mEntries.get(index), storedText)) mEntries.remove(index);
           }

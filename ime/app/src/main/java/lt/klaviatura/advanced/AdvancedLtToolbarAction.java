@@ -68,9 +68,12 @@ public final class AdvancedLtToolbarAction
   private android.widget.TextView mClipboardHint;
   private FrameLayout mClipboardHintContainer;
   private ImageButton mDismissClipboardHint;
+  private View mClipboardDivider;
   private String mClipboardText;
+  @DrawableRes private int mClipboardIconRes;
   private Runnable mPasteAction;
   private Runnable mDismissAction;
+  private List<String> mLastAppliedOrder;
   @Override public boolean isBalticboardNavigation() { return true; }
   @Override public void onOtherActionVisibilityChanged(boolean visible) {
     mObscured = visible;
@@ -181,18 +184,20 @@ public final class AdvancedLtToolbarAction
       }
 
       final List<String> order = AdvancedLtToolbarConfig.getLeftOrder(context);
-      mLeftActions.removeAllViews();
-      for (String id : order) {
-        final ImageButton button = byId.remove(id);
-        if (button == null) continue;
-        mLeftActions.addView(button);
-      }
-      for (ImageButton leftover : byId.values()) {
-        mLeftActions.addView(leftover);
+      if (!order.equals(mLastAppliedOrder)) {
+        mLeftActions.removeAllViews();
+        for (String id : order) {
+          final ImageButton button = byId.remove(id);
+          if (button == null) continue;
+          mLeftActions.addView(button);
+        }
+        for (ImageButton leftover : byId.values()) {
+          mLeftActions.addView(leftover);
+        }
+        mLastAppliedOrder = new java.util.ArrayList<>(order);
       }
       applyButtonVisibilities();
       updateClipboardHint();
-      updateClipboardHintMargins();
       updateToggleHighlights();
     }
   }
@@ -311,7 +316,7 @@ public final class AdvancedLtToolbarAction
     mClipboardHint.setEllipsize(android.text.TextUtils.TruncateAt.END);
     mClipboardHint.setTextSize(15);
     mClipboardHint.setGravity(Gravity.CENTER_VERTICAL);
-    mClipboardHint.setPadding(dp(parent, 12), dp(parent, 6), dp(parent, 40), dp(parent, 6));
+    mClipboardHint.setPadding(dp(parent, 12), dp(parent, 6), dp(parent, 44), dp(parent, 6));
     mClipboardHint.setOnClickListener(view -> { if (mPasteAction != null) mPasteAction.run(); });
     mClipboardHintContainer = new FrameLayout(parent.getContext());
     FrameLayout.LayoutParams hintParams = new FrameLayout.LayoutParams(
@@ -330,18 +335,28 @@ public final class AdvancedLtToolbarAction
     final FrameLayout.LayoutParams dismissParams =
         new FrameLayout.LayoutParams(dp(parent, 36), dp(parent, 40), Gravity.END | Gravity.CENTER_VERTICAL);
     mClipboardHintContainer.addView(mDismissClipboardHint, dismissParams);
-    updateClipboardHint();
+
+    mClipboardDivider = new View(parent.getContext());
+    final FrameLayout.LayoutParams dividerParams =
+        new FrameLayout.LayoutParams(dp(parent, 1), dp(parent, 20), Gravity.END | Gravity.CENTER_VERTICAL);
+    dividerParams.setMarginEnd(dp(parent, 36));
+    mClipboardHintContainer.addView(mClipboardDivider, dividerParams);
 
     mRootView = toolbar;
     if (mThemeSubscription != null) mThemeSubscription.dispose();
     mThemeSubscription = KeyboardThemeFactory.observeCurrentTheme(parent.getContext())
-        .subscribe(theme -> {
-          mIconColor = AdvancedLtTheme.isLightTheme(theme.getId())
-              ? Color.rgb(51, 51, 51) : Color.WHITE;
-          tintButtons(toolbar, mIconColor);
-          updateToggleHighlights();
-        });
+        .subscribe(
+            theme -> {
+              mIconColor = AdvancedLtTheme.isLightTheme(theme.getId())
+                  ? Color.rgb(51, 51, 51) : Color.WHITE;
+              tintButtons(toolbar, mIconColor);
+              styleClipboardHint();
+              updateToggleHighlights();
+            },
+            com.anysoftkeyboard.rx.GenericOnError.onError("AdvancedLtToolbarAction theme"));
     applyButtonVisibilities();
+    updateClipboardHint();
+    styleClipboardHint();
     updateToggleHighlights();
     toolbar.setVisibility(mVisible && !mObscured ? View.VISIBLE : View.GONE);
     return toolbar;
@@ -356,14 +371,22 @@ public final class AdvancedLtToolbarAction
 
   public void setAiEnabled(boolean enabled) {
     mAiEnabled = enabled;
-    if (mAiButton != null) mAiButton.setVisibility(enabled ? View.VISIBLE : View.GONE);
-    updateClipboardHintMargins();
+    if (mClipboardHint != null) {
+      updateClipboardHint();
+    } else {
+      if (mAiButton != null) mAiButton.setVisibility(enabled ? View.VISIBLE : View.GONE);
+      updateClipboardHintMargins();
+    }
   }
 
   public void setTranslateEnabled(boolean enabled) {
     mTranslateEnabled = enabled;
-    if (mTranslateButton != null) mTranslateButton.setVisibility(enabled ? View.VISIBLE : View.GONE);
-    updateClipboardHintMargins();
+    if (mClipboardHint != null) {
+      updateClipboardHint();
+    } else {
+      if (mTranslateButton != null) mTranslateButton.setVisibility(enabled ? View.VISIBLE : View.GONE);
+      updateClipboardHintMargins();
+    }
   }
 
   private int hintStartMargin() {
@@ -371,7 +394,7 @@ public final class AdvancedLtToolbarAction
       int visibleBeforeClipboard = 0;
       for (int i = 0; i < mLeftActions.getChildCount(); i++) {
         final View child = mLeftActions.getChildAt(i);
-        if (child == mClipboardButton) continue;
+        if (child == mClipboardButton) break;
         if (child.getVisibility() == View.VISIBLE) visibleBeforeClipboard++;
       }
       return 11 + visibleBeforeClipboard * 50;
@@ -413,7 +436,13 @@ public final class AdvancedLtToolbarAction
   }
 
   public void setClipboardHint(String text, Runnable pasteAction, Runnable dismissAction) {
+    setClipboardHint(text, 0, pasteAction, dismissAction);
+  }
+
+  public void setClipboardHint(
+      String text, @DrawableRes int iconRes, Runnable pasteAction, Runnable dismissAction) {
     mClipboardText = text;
+    mClipboardIconRes = iconRes;
     mPasteAction = pasteAction;
     mDismissAction = dismissAction;
     updateClipboardHint();
@@ -429,8 +458,26 @@ public final class AdvancedLtToolbarAction
   private void updateClipboardHint() {
     if (mClipboardHint == null) return;
     boolean visible = mClipboardText != null && mPasteAction != null;
-    if (mClipboardButton != null) {
-      mClipboardButton.setVisibility(!visible && mClipboardEnabled ? View.VISIBLE : View.GONE);
+    if (visible) {
+      if (mClipboardButton != null) {
+        mClipboardButton.setVisibility(View.GONE);
+      }
+      if (mLeftActions != null && mClipboardButton != null) {
+        boolean afterClipboard = false;
+        for (int i = 0; i < mLeftActions.getChildCount(); i++) {
+          final View child = mLeftActions.getChildAt(i);
+          if (child == mClipboardButton) {
+            afterClipboard = true;
+          } else if (afterClipboard) {
+            child.setVisibility(View.GONE);
+          }
+        }
+      }
+    } else {
+      applyButtonVisibilities();
+      if (mClipboardButton != null) {
+        mClipboardButton.setVisibility(mClipboardEnabled ? View.VISIBLE : View.GONE);
+      }
     }
     mClipboardHintContainer.setVisibility(visible ? View.VISIBLE : View.GONE);
     if (visible) {
@@ -439,6 +486,40 @@ public final class AdvancedLtToolbarAction
       mClipboardHint.setText(preview);
       boolean lt = AdvancedLtTheme.isLithuanian(mClipboardHint.getContext());
       mClipboardHint.setContentDescription((lt ? "Įklijuoti: " : "Paste: ") + preview);
+      styleClipboardHint();
+    }
+    updateClipboardHintMargins();
+  }
+
+  private void styleClipboardHint() {
+    if (mClipboardHint == null) return;
+    final Context context = mClipboardHint.getContext();
+    final int textColor = AdvancedLtTheme.chipText(context);
+    mClipboardHint.setTextColor(textColor);
+    final android.graphics.drawable.GradientDrawable background =
+        new android.graphics.drawable.GradientDrawable();
+    background.setCornerRadius(dp(mClipboardHint, 18));
+    background.setColor(AdvancedLtTheme.chipBackground(context));
+    background.setStroke(dp(mClipboardHint, 1), AdvancedLtTheme.chipStroke(context));
+    mClipboardHint.setBackground(background);
+    if (mClipboardIconRes != 0) {
+      final android.graphics.drawable.Drawable icon =
+          androidx.core.content.ContextCompat.getDrawable(context, mClipboardIconRes);
+      if (icon != null) {
+        final android.graphics.drawable.Drawable wrapped = icon.mutate();
+        final int size = dp(mClipboardHint, 16);
+        wrapped.setBounds(0, 0, size, size);
+        wrapped.setTint(textColor);
+        mClipboardHint.setCompoundDrawablesRelative(wrapped, null, null, null);
+        mClipboardHint.setCompoundDrawablePadding(dp(mClipboardHint, 6));
+      } else {
+        mClipboardHint.setCompoundDrawablesRelative(null, null, null, null);
+      }
+    } else {
+      mClipboardHint.setCompoundDrawablesRelative(null, null, null, null);
+    }
+    if (mClipboardDivider != null) {
+      mClipboardDivider.setBackgroundColor((textColor & 0x00FFFFFF) | 0x38000000);
     }
   }
 
@@ -469,7 +550,13 @@ public final class AdvancedLtToolbarAction
     button.setContentDescription(parent.getResources().getString(description));
     button.setClickable(true);
     button.setFocusable(true);
-    button.setBackgroundColor(Color.TRANSPARENT);
+    final android.util.TypedValue rippleValue = new android.util.TypedValue();
+    if (parent.getContext().getTheme().resolveAttribute(
+        android.R.attr.selectableItemBackgroundBorderless, rippleValue, true)) {
+      button.setBackgroundResource(rippleValue.resourceId);
+    } else {
+      button.setBackgroundColor(Color.TRANSPARENT);
+    }
     button.setOnClickListener(ignored -> action.run());
     return button;
   }
@@ -481,12 +568,6 @@ public final class AdvancedLtToolbarAction
   private static void tintButtons(View view, int color) {
     if (view instanceof ImageButton) {
       ((ImageButton) view).setImageTintList(ColorStateList.valueOf(color));
-    } else if (view instanceof android.widget.TextView) {
-      ((android.widget.TextView) view).setTextColor(color);
-      android.graphics.drawable.GradientDrawable background = new android.graphics.drawable.GradientDrawable();
-      background.setCornerRadius(dp(view, 18));
-      background.setColor(color == Color.WHITE ? 0xff404040 : 0xffdddddd);
-      view.setBackground(background);
     } else if (view instanceof ViewGroup) {
       ViewGroup group = (ViewGroup) view;
       for (int i = 0; i < group.getChildCount(); i++) tintButtons(group.getChildAt(i), color);
@@ -512,5 +593,7 @@ public final class AdvancedLtToolbarAction
     mClipboardHint = null;
     mClipboardHintContainer = null;
     mDismissClipboardHint = null;
+    mClipboardDivider = null;
+    mLastAppliedOrder = null;
   }
 }

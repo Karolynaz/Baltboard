@@ -47,6 +47,7 @@ public final class AdvancedLtClipboardView extends FrameLayout implements MainCh
   }
 
   private final List<CharSequence> mEntries = new ArrayList<>();
+  private final List<ClipboardContentClassifier.Classification> mClassifications = new ArrayList<>();
   private final Set<Integer> mSelectedPositions = new HashSet<>();
   private final List<Integer> mVisiblePositions = new ArrayList<>();
   private boolean mFavoritesOnly;
@@ -66,6 +67,7 @@ public final class AdvancedLtClipboardView extends FrameLayout implements MainCh
   private boolean mSelectionMode;
   private int mBaseGridBottomPadding;
   private AdvancedLtBackspaceButton mBackspace;
+  @Nullable private android.widget.PopupMenu mCardActionsMenu;
 
   public void bindBackspace(com.anysoftkeyboard.keyboards.views.OnKeyboardActionListener listener) {
     mBackspace.bind(listener);
@@ -173,15 +175,33 @@ public final class AdvancedLtClipboardView extends FrameLayout implements MainCh
     for (CharSequence entry : entries) updated.add(entry.toString());
     // Indices no longer identify the same clips after a copy moves history around.
     if (!mEntries.equals(updated)) {
+      dismissCardActionsMenu();
       hideDeleteConfirmation();
       leaveSelectionMode();
     }
     mEntries.clear();
     mEntries.addAll(updated);
+    mClassifications.clear();
+    for (CharSequence entry : mEntries) {
+      mClassifications.add(ClipboardContentClassifier.classify(entry));
+    }
     if (mEntries.isEmpty()) {
       leaveSelectionMode();
     }
     refreshVisibleEntries();
+  }
+
+  private void dismissCardActionsMenu() {
+    if (mCardActionsMenu != null) {
+      mCardActionsMenu.dismiss();
+      mCardActionsMenu = null;
+    }
+  }
+
+  @Override
+  protected void onDetachedFromWindow() {
+    dismissCardActionsMenu();
+    super.onDetachedFromWindow();
   }
 
   private void refreshVisibleEntries() {
@@ -286,6 +306,7 @@ public final class AdvancedLtClipboardView extends FrameLayout implements MainCh
   }
 
   private void hideDeleteConfirmation() {
+    dismissCardActionsMenu();
     mDeleteConfirmation.setVisibility(View.GONE);
   }
 
@@ -359,8 +380,7 @@ public final class AdvancedLtClipboardView extends FrameLayout implements MainCh
       final int historyIndex = mVisiblePositions.get(position);
       final boolean selected = mSelectedPositions.contains(historyIndex);
       final CharSequence entryText = mEntries.get(historyIndex);
-      final ClipboardContentClassifier.Classification classification =
-          ClipboardContentClassifier.classify(entryText);
+      final ClipboardContentClassifier.Classification classification = mClassifications.get(historyIndex);
       holder.favorite.animate().cancel();
       holder.favorite.setAlpha(1f);
       holder.favorite.setVisibility(listener().isFavorite(historyIndex) ? View.VISIBLE : View.GONE);
@@ -404,7 +424,8 @@ public final class AdvancedLtClipboardView extends FrameLayout implements MainCh
       final int accent = AdvancedLtTheme.accent(getContext());
       final GradientDrawable bg = new GradientDrawable();
       bg.setCornerRadius(dp(10));
-      bg.setColor((accent & 0x00ffffff) | 0x26000000);
+      bg.setColor((accent & 0x00ffffff) | 0x33000000);
+      bg.setStroke(dp(1), (accent & 0x00ffffff) | 0x80000000);
       badge.setBackground(bg);
       badge.setTextColor(AdvancedLtTheme.text(getContext()));
       badge.setVisibility(View.VISIBLE);
@@ -429,6 +450,9 @@ public final class AdvancedLtClipboardView extends FrameLayout implements MainCh
         @NonNull View anchor,
         int targetHistoryIndex,
         @NonNull ClipboardContentClassifier.Classification classification) {
+      if (targetHistoryIndex < 0 || targetHistoryIndex >= mEntries.size()) return;
+      dismissCardActionsMenu();
+      final String expectedText = mEntries.get(targetHistoryIndex).toString();
       final boolean lt = AdvancedLtTheme.isLithuanian(getContext());
       final boolean isFav = listener().isFavorite(targetHistoryIndex);
       final android.widget.PopupMenu menu = new android.widget.PopupMenu(anchor.getContext(), anchor);
@@ -451,14 +475,18 @@ public final class AdvancedLtClipboardView extends FrameLayout implements MainCh
       }
       menu.getMenu().add(0, ID_DELETE, 3, getContext().getString(R.string.advanced_lt_clipboard_delete));
       menu.setOnMenuItemClickListener(item -> {
+        final boolean stillAtIndex = targetHistoryIndex < mEntries.size()
+            && expectedText.equals(mEntries.get(targetHistoryIndex).toString());
         switch (item.getItemId()) {
           case ID_PIN -> {
-            listener().toggleFavorite(targetHistoryIndex);
-            refreshVisibleEntries();
+            if (stillAtIndex) {
+              listener().toggleFavorite(targetHistoryIndex);
+              refreshVisibleEntries();
+            }
             return true;
           }
           case ID_EDIT -> {
-            if (targetHistoryIndex >= 0 && targetHistoryIndex < mEntries.size()) {
+            if (stillAtIndex) {
               listener().onEditEntry(targetHistoryIndex, mEntries.get(targetHistoryIndex));
             }
             return true;
@@ -474,7 +502,9 @@ public final class AdvancedLtClipboardView extends FrameLayout implements MainCh
             return true;
           }
           case ID_DELETE -> {
-            listener().onDelete(Collections.singletonList(targetHistoryIndex));
+            if (stillAtIndex) {
+              listener().onDelete(Collections.singletonList(targetHistoryIndex));
+            }
             return true;
           }
           default -> {
@@ -482,6 +512,10 @@ public final class AdvancedLtClipboardView extends FrameLayout implements MainCh
           }
         }
       });
+      menu.setOnDismissListener(ignored -> {
+        if (mCardActionsMenu == menu) mCardActionsMenu = null;
+      });
+      mCardActionsMenu = menu;
       menu.show();
     }
 

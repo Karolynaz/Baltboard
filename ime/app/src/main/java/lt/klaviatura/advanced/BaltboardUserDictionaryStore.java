@@ -208,7 +208,7 @@ public final class BaltboardUserDictionaryStore {
         if (!word.equals(original) && word.equals(entry.word)) return false;
       }
       values.put(Words.WORD, word);
-      return resolver.update(Words.CONTENT_URI, values, filter, new String[] {original, mLocale}) == 1;
+      return resolver.update(Words.CONTENT_URI, values, filter, new String[] {original, mLocale}) > 0;
     }
 
     @Override

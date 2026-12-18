@@ -83,10 +83,30 @@ public final class AdvancedLtTheme {
     return isLightTheme(id) ? Color.rgb(250, 250, 250) : Color.rgb(42, 42, 42);
   }
   public static int accent(Context context) {
+    return context.getColor(
+        isDay(context) ? R.color.advanced_lt_pressed_color : R.color.advanced_lt_pressed_light_color);
+  }
+
+  public static int chipBackground(Context context) {
     final String id = AnyApplication.getKeyboardThemeFactory(context).getEnabledAddOn().getId();
-    if (MATERIAL_YOU_LIGHT.equals(id)) return context.getColor(R.color.material_you_light_accent);
-    if (MATERIAL_YOU_DARK.equals(id)) return context.getColor(R.color.material_you_dark_accent);
-    return context.getColor(isDay(context) ? R.color.advanced_lt_pressed_color : R.color.advanced_lt_pressed_light_color);
+    if (MATERIAL_YOU_LIGHT.equals(id) || MATERIAL_YOU_DARK.equals(id)) return card(context);
+    if (STEVE_DARK.equals(id)) return 0xFF535C6E;
+    if (STEVE_LIGHT.equals(id) || isLightTheme(id)) return 0xFFFFFFFF;
+    return 0xFF343740;
+  }
+
+  public static int chipStroke(Context context) {
+    final String id = AnyApplication.getKeyboardThemeFactory(context).getEnabledAddOn().getId();
+    if (MATERIAL_YOU_LIGHT.equals(id) || MATERIAL_YOU_DARK.equals(id)) {
+      return (accent(context) & 0x00FFFFFF) | 0x8C000000;
+    }
+    if (STEVE_DARK.equals(id)) return 0xFF7B879E;
+    if (STEVE_LIGHT.equals(id)) return 0xFFB3BAC7;
+    return isLightTheme(id) ? 0xFFB8BDC7 : 0xFF5D6270;
+  }
+
+  public static int chipText(Context context) {
+    return isDay(context) ? 0xFF1F2229 : 0xFFF7F7FA;
   }
   public static int panelSurface(Context context) {
     return surface(context);

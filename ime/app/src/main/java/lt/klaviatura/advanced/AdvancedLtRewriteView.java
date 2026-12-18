@@ -55,6 +55,7 @@ public final class AdvancedLtRewriteView extends LinearLayout implements MainChi
   @NonNull private List<ModeOption> mModeOptions = Collections.emptyList();
   @NonNull private String mActiveOptionId = "";
   @Nullable private Consumer<String> mOnModeSelected;
+  @Nullable private PopupMenu mModeMenu;
 
   public AdvancedLtRewriteView(Context context, Runnable close) {
     this(context, close, false, null);
@@ -188,6 +189,7 @@ public final class AdvancedLtRewriteView extends LinearLayout implements MainChi
 
   private void showModeMenu() {
     if (mModeOptions.isEmpty()) return;
+    dismissModeMenu();
     final PopupMenu menu = new PopupMenu(mModePicker.getContext(), mModePicker, Gravity.END);
     for (int i = 0; i < mModeOptions.size(); i++) {
       final ModeOption option = mModeOptions.get(i);
@@ -209,7 +211,24 @@ public final class AdvancedLtRewriteView extends LinearLayout implements MainChi
           }
           return true;
         });
+    menu.setOnDismissListener(ignored -> {
+      if (mModeMenu == menu) mModeMenu = null;
+    });
+    mModeMenu = menu;
     menu.show();
+  }
+
+  private void dismissModeMenu() {
+    if (mModeMenu != null) {
+      mModeMenu.dismiss();
+      mModeMenu = null;
+    }
+  }
+
+  @Override
+  protected void onDetachedFromWindow() {
+    dismissModeMenu();
+    super.onDetachedFromWindow();
   }
 
   public void refreshTheme() {

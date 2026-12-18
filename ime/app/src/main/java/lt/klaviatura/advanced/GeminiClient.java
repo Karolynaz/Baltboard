@@ -11,7 +11,6 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicLong;
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -74,7 +73,24 @@ public final class GeminiClient {
     }
   }
 
-  private final ExecutorService mExecutor = Executors.newSingleThreadExecutor();
+  private final ExecutorService mExecutor = createExecutor();
+
+  private static ExecutorService createExecutor() {
+    final java.util.concurrent.ThreadPoolExecutor executor =
+        new java.util.concurrent.ThreadPoolExecutor(
+            3,
+            3,
+            30L,
+            java.util.concurrent.TimeUnit.SECONDS,
+            new java.util.concurrent.LinkedBlockingQueue<>(),
+            runnable -> {
+              Thread t = new Thread(runnable, "baltboard-ai");
+              t.setDaemon(true);
+              return t;
+            });
+    executor.allowCoreThreadTimeOut(true);
+    return executor;
+  }
   private final Handler mMainHandler = new Handler(Looper.getMainLooper());
 
   public void correct(
@@ -367,10 +383,23 @@ public final class GeminiClient {
   private static String stripCodeFence(String raw) {
     if (raw == null) return "";
     String trimmed = raw.trim();
-    if (!trimmed.startsWith("```") || !trimmed.endsWith("```")) return trimmed;
-    int firstNewline = trimmed.indexOf('\n');
-    if (firstNewline < 0 || firstNewline >= trimmed.length() - 3) return trimmed;
-    return trimmed.substring(firstNewline + 1, trimmed.length() - 3).trim();
+    if (trimmed.startsWith("{") && trimmed.endsWith("}")) {
+      return trimmed;
+    }
+    final int fenceStart = trimmed.indexOf("```");
+    if (fenceStart >= 0) {
+      final int firstNewline = trimmed.indexOf('\n', fenceStart);
+      final int fenceEnd = trimmed.lastIndexOf("```");
+      if (firstNewline >= 0 && fenceEnd > firstNewline) {
+        return trimmed.substring(firstNewline + 1, fenceEnd).trim();
+      }
+    }
+    final int objStart = trimmed.indexOf('{');
+    final int objEnd = trimmed.lastIndexOf('}');
+    if (objStart >= 0 && objEnd > objStart) {
+      return trimmed.substring(objStart, objEnd + 1).trim();
+    }
+    return trimmed;
   }
 
   static String buildSystemPrompt(String language, String prompt) {

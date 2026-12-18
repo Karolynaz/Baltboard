@@ -288,12 +288,19 @@ public abstract class AnySoftKeyboardInlineSuggestions extends AnySoftKeyboardSu
       if (mThemeSubscription != null) mThemeSubscription.dispose();
       mThemeSubscription = com.anysoftkeyboard.theme.KeyboardThemeFactory
           .observeCurrentTheme(parent.getContext())
-          .subscribe(theme -> {
-            int color = lt.klaviatura.advanced.AdvancedLtTheme.isLightTheme(theme.getId())
-                ? android.graphics.Color.rgb(51, 51, 51) : android.graphics.Color.WHITE;
-            mSuggestionTypeIcon.setImageTintList(android.content.res.ColorStateList.valueOf(color));
-            mSuggestionsCount.setTextColor(color);
-          });
+          .subscribe(
+              theme -> {
+                int color = lt.klaviatura.advanced.AdvancedLtTheme.isLightTheme(theme.getId())
+                    ? android.graphics.Color.rgb(51, 51, 51) : android.graphics.Color.WHITE;
+                if (mSuggestionTypeIcon != null) {
+                  mSuggestionTypeIcon.setImageTintList(
+                      android.content.res.ColorStateList.valueOf(color));
+                }
+                if (mSuggestionsCount != null) {
+                  mSuggestionsCount.setTextColor(color);
+                }
+              },
+              com.anysoftkeyboard.rx.GenericOnError.onError("InlineSuggestionsAction theme"));
       updateSuggestionsCountView();
       return root;
     }

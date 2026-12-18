@@ -63,6 +63,9 @@ public class CandidateView extends View implements ThemeableChild {
   private static final int MAX_SUGGESTIONS = 32;
   private final int[] mWordWidth = new int[MAX_SUGGESTIONS];
   private final int[] mWordX = new int[MAX_SUGGESTIONS];
+  private final StaticLayout[] mCachedLayouts = new StaticLayout[MAX_SUGGESTIONS];
+  private final int[] mCachedLayoutWidths = new int[MAX_SUGGESTIONS];
+  private final boolean[] mCachedLayoutBold = new boolean[MAX_SUGGESTIONS];
   private static final int SCROLL_PIXELS = 20;
   private final ArrayList<CharSequence> mSuggestions = new ArrayList<>();
   private float mHorizontalGap;
@@ -127,6 +130,7 @@ public class CandidateView extends View implements ThemeableChild {
     OverlayData normalizedOverlay = getNormalizedOverlayData(overlay);
     mThemeOverlayCombiner.setOverlayData(normalizedOverlay);
     setBackgroundDrawable(mThemeOverlayCombiner.getThemeResources().getKeyboardBackground());
+    Arrays.fill(mCachedLayouts, null);
     invalidate();
   }
 
@@ -242,6 +246,7 @@ public class CandidateView extends View implements ThemeableChild {
     mPaint.setStrokeWidth(0);
     mPaint.setTextAlign(Align.CENTER);
     mTextPaint.set(mPaint);
+    Arrays.fill(mCachedLayouts, null);
   }
 
   @Override
@@ -360,12 +365,22 @@ public class CandidateView extends View implements ThemeableChild {
         float textY = y - bgPadding.bottom - bgPadding.top;
 
         canvas.translate(textX, textY);
+        final boolean isBold = i == mHighlightedIndex;
         mTextPaint.setTypeface(paint.getTypeface());
         mTextPaint.setColor(paint.getColor());
-
-        StaticLayout suggestionText =
-            new StaticLayout(
-                suggestion, mTextPaint, wordWidth, Alignment.ALIGN_CENTER, 1.0f, 0.0f, false);
+        StaticLayout suggestionText = i < MAX_SUGGESTIONS ? mCachedLayouts[i] : null;
+        if (suggestionText == null
+            || (i < MAX_SUGGESTIONS
+                && (mCachedLayoutWidths[i] != wordWidth || mCachedLayoutBold[i] != isBold))) {
+          suggestionText =
+              new StaticLayout(
+                  suggestion, mTextPaint, wordWidth, Alignment.ALIGN_CENTER, 1.0f, 0.0f, false);
+          if (i < MAX_SUGGESTIONS) {
+            mCachedLayouts[i] = suggestionText;
+            mCachedLayoutWidths[i] = wordWidth;
+            mCachedLayoutBold[i] = isBold;
+          }
+        }
         suggestionText.draw(canvas);
 
         canvas.translate(-textX, -textY);
@@ -402,7 +417,7 @@ public class CandidateView extends View implements ThemeableChild {
       if (scrollX >= mTargetScrollX) {
         scrollX = mTargetScrollX;
         scrollTo(scrollX, getScrollY());
-        requestLayout();
+        post(this::requestLayout);
       } else {
         scrollTo(scrollX, getScrollY());
       }
@@ -411,12 +426,12 @@ public class CandidateView extends View implements ThemeableChild {
       if (scrollX <= mTargetScrollX) {
         scrollX = mTargetScrollX;
         scrollTo(scrollX, getScrollY());
-        requestLayout();
+        post(this::requestLayout);
       } else {
         scrollTo(scrollX, getScrollY());
       }
     }
-    invalidate();
+    postOnAnimation(this::invalidate);
   }
 
   /**
@@ -476,6 +491,7 @@ public class CandidateView extends View implements ThemeableChild {
     invalidate();
     Arrays.fill(mWordWidth, 0);
     Arrays.fill(mWordX, 0);
+    Arrays.fill(mCachedLayouts, null);
     reportActionState();
   }
 
@@ -552,6 +568,7 @@ public class CandidateView extends View implements ThemeableChild {
   public void replaceTypedWord(CharSequence typedWord) {
     if (!mSuggestions.isEmpty()) {
       mSuggestions.set(0, typedWord);
+      mCachedLayouts[0] = null;
       invalidate();
     }
   }
