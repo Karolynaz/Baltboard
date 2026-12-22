@@ -345,10 +345,32 @@ public abstract class AnySoftKeyboardWithGestureTyping extends AnySoftKeyboardWi
   @Override
   protected DictionaryBackgroundLoader.Listener getDictionaryLoadedListener(
       @NonNull AnyKeyboard currentAlphabetKeyboard) {
+    final DictionaryBackgroundLoader.Listener superListener =
+        super.getDictionaryLoadedListener(currentAlphabetKeyboard);
     if (mGestureTypingEnabled && !mDetectorReady) {
-      return new WordListDictionaryListener(currentAlphabetKeyboard, this::onDictionariesLoaded);
+      final WordListDictionaryListener wordListListener =
+          new WordListDictionaryListener(currentAlphabetKeyboard, this::onDictionariesLoaded);
+      return new DictionaryBackgroundLoader.Listener() {
+        @Override
+        public void onDictionaryLoadingStarted(Dictionary dictionary) {
+          wordListListener.onDictionaryLoadingStarted(dictionary);
+          superListener.onDictionaryLoadingStarted(dictionary);
+        }
+
+        @Override
+        public void onDictionaryLoadingDone(Dictionary dictionary) {
+          wordListListener.onDictionaryLoadingDone(dictionary);
+          superListener.onDictionaryLoadingDone(dictionary);
+        }
+
+        @Override
+        public void onDictionaryLoadingFailed(Dictionary dictionary, Throwable exception) {
+          wordListListener.onDictionaryLoadingFailed(dictionary, exception);
+          superListener.onDictionaryLoadingFailed(dictionary, exception);
+        }
+      };
     } else {
-      return super.getDictionaryLoadedListener(currentAlphabetKeyboard);
+      return superListener;
     }
   }
 

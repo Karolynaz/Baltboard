@@ -98,6 +98,7 @@ public abstract class AnySoftKeyboardSuggestions extends AnySoftKeyboardKeyboard
    * is prediction needed for the current input connection
    */
   private boolean mPredictionOn;
+  private boolean mDictionariesSetupForSession;
   /*
    * is out-side completions needed
    */
@@ -182,7 +183,11 @@ public abstract class AnySoftKeyboardSuggestions extends AnySoftKeyboardKeyboard
                     R.bool.settings_default_show_suggestions)
                 .asObservable(),
             PowerSaving.observePowerSavingState(
-                getApplicationContext(), R.string.settings_key_power_save_mode_suggestions_control),
+                getApplicationContext(),
+                R.string.settings_key_power_save_mode_suggestions_control,
+                BuildConfig.TESTING_BUILD
+                    ? R.bool.settings_default_true
+                    : R.bool.settings_default_false),
             (prefsShowSuggestions, powerSavingState) -> {
               if (powerSavingState) {
                 return false;
@@ -284,61 +289,38 @@ public abstract class AnySoftKeyboardSuggestions extends AnySoftKeyboardKeyboard
 
     abortCorrectionAndResetPredictionState(false);
     mExpectingSelectionUpdateBy = NEVER_TIME_STAMP;
+    configurePredictionForEditor(attribute);
   }
 
-  @Override
-  public void onStartInputView(final EditorInfo attribute, final boolean restarting) {
-    cancelPendingReplacement();
-    super.onStartInputView(attribute, restarting);
-
+  private void configurePredictionForEditor(@Nullable EditorInfo attribute) {
     mPredictionOn = false;
-    mCompletionOn = false;
-    mCompletions = EMPTY_COMPLETIONS;
     mInputFieldSupportsAutoPick = false;
-    // prediction should be on by default, unless disabled by a specific variation
-    mPredictionOn = true;
+    mAutoSpace = mPrefsAutoSpace;
+    if (attribute == null) return;
 
+    mPredictionOn = true;
     switch (attribute.inputType & EditorInfo.TYPE_MASK_CLASS) {
       case EditorInfo.TYPE_CLASS_DATETIME:
-        Logger.d(
-            TAG,
-            "Setting INPUT_MODE_DATETIME as keyboard due to a TYPE_CLASS_DATETIME" + " input.");
-        getKeyboardSwitcher()
-            .setKeyboardMode(KeyboardSwitcher.INPUT_MODE_DATETIME, attribute, restarting);
-        mPredictionOn = false;
-        break;
       case EditorInfo.TYPE_CLASS_NUMBER:
-        Logger.d(TAG, "Setting INPUT_MODE_NUMBERS as keyboard due to a TYPE_CLASS_NUMBER input.");
-        getKeyboardSwitcher()
-            .setKeyboardMode(KeyboardSwitcher.INPUT_MODE_NUMBERS, attribute, restarting);
-        mPredictionOn = false;
-        break;
       case EditorInfo.TYPE_CLASS_PHONE:
-        Logger.d(TAG, "Setting INPUT_MODE_PHONE as keyboard due to a TYPE_CLASS_PHONE input.");
-        getKeyboardSwitcher()
-            .setKeyboardMode(KeyboardSwitcher.INPUT_MODE_PHONE, attribute, restarting);
         mPredictionOn = false;
         break;
       case EditorInfo.TYPE_CLASS_TEXT:
-        Logger.d(TAG, "A TYPE_CLASS_TEXT input.");
         final int textVariation = attribute.inputType & EditorInfo.TYPE_MASK_VARIATION;
         switch (textVariation) {
           case EditorInfo.TYPE_TEXT_VARIATION_PASSWORD:
           case EditorInfo.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD:
           case EditorInfo.TYPE_TEXT_VARIATION_WEB_PASSWORD:
-            Logger.d(TAG, "A password TYPE_CLASS_TEXT input with no prediction");
             mPredictionOn = false;
             break;
           case EditorInfo.TYPE_TEXT_VARIATION_EMAIL_ADDRESS:
           case EditorInfo.TYPE_TEXT_VARIATION_URI:
           case EditorInfo.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS:
-            Logger.d(TAG, "An internet input with has prediction but no auto-pick");
             mInputFieldSupportsAutoPick = false;
             break;
           default:
             mInputFieldSupportsAutoPick = true;
         }
-
         switch (textVariation) {
           case EditorInfo.TYPE_TEXT_VARIATION_EMAIL_ADDRESS:
           case EditorInfo.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS:
@@ -347,7 +329,84 @@ public abstract class AnySoftKeyboardSuggestions extends AnySoftKeyboardKeyboard
           default:
             mAutoSpace = mPrefsAutoSpace;
         }
+        break;
+      default:
+        mAutoSpace = mPrefsAutoSpace;
+    }
 
+    final int textFlag = attribute.inputType & EditorInfo.TYPE_MASK_FLAGS;
+    if (IMEUtil.shouldHonorNoSuggestionsFlag(textFlag)) {
+      if (shouldKeepStripSuggestionsDespiteNoSuggestionsFlag(attribute, textFlag)) {
+        Logger.d(
+            TAG, "Input requested NO_SUGGESTIONS on a message/text field; disabling auto-pick.");
+        mInputFieldSupportsAutoPick = false;
+      } else {
+        Logger.d(TAG, "Input requested NO_SUGGESTIONS.");
+        mPredictionOn = false;
+      }
+    }
+
+    mPredictionOn = mPredictionOn && mShowSuggestions;
+  }
+
+  private static boolean shouldKeepStripSuggestionsDespiteNoSuggestionsFlag(
+      @NonNull EditorInfo attribute, int textFlag) {
+    if ((attribute.inputType & EditorInfo.TYPE_MASK_CLASS) != EditorInfo.TYPE_CLASS_TEXT) {
+      return false;
+    }
+    final int variation = attribute.inputType & EditorInfo.TYPE_MASK_VARIATION;
+    switch (variation) {
+      case EditorInfo.TYPE_TEXT_VARIATION_PASSWORD:
+      case EditorInfo.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD:
+      case EditorInfo.TYPE_TEXT_VARIATION_WEB_PASSWORD:
+      case EditorInfo.TYPE_TEXT_VARIATION_EMAIL_ADDRESS:
+      case EditorInfo.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS:
+      case EditorInfo.TYPE_TEXT_VARIATION_URI:
+      case EditorInfo.TYPE_TEXT_VARIATION_FILTER:
+        return false;
+      case EditorInfo.TYPE_TEXT_VARIATION_SHORT_MESSAGE:
+      case EditorInfo.TYPE_TEXT_VARIATION_LONG_MESSAGE:
+      case EditorInfo.TYPE_TEXT_VARIATION_WEB_EDIT_TEXT:
+        return true;
+      default:
+        return (textFlag
+                & (EditorInfo.TYPE_TEXT_FLAG_MULTI_LINE
+                    | EditorInfo.TYPE_TEXT_FLAG_IME_MULTI_LINE
+                    | EditorInfo.TYPE_TEXT_FLAG_CAP_SENTENCES))
+            != 0;
+    }
+  }
+
+  @Override
+  public void onStartInputView(final EditorInfo attribute, final boolean restarting) {
+    cancelPendingReplacement();
+    super.onStartInputView(attribute, restarting);
+
+    mCompletionOn = false;
+    mCompletions = EMPTY_COMPLETIONS;
+    configurePredictionForEditor(attribute);
+
+    switch (attribute.inputType & EditorInfo.TYPE_MASK_CLASS) {
+      case EditorInfo.TYPE_CLASS_DATETIME:
+        Logger.d(
+            TAG,
+            "Setting INPUT_MODE_DATETIME as keyboard due to a TYPE_CLASS_DATETIME" + " input.");
+        getKeyboardSwitcher()
+            .setKeyboardMode(KeyboardSwitcher.INPUT_MODE_DATETIME, attribute, restarting);
+        break;
+      case EditorInfo.TYPE_CLASS_NUMBER:
+        Logger.d(TAG, "Setting INPUT_MODE_NUMBERS as keyboard due to a TYPE_CLASS_NUMBER input.");
+        getKeyboardSwitcher()
+            .setKeyboardMode(KeyboardSwitcher.INPUT_MODE_NUMBERS, attribute, restarting);
+        break;
+      case EditorInfo.TYPE_CLASS_PHONE:
+        Logger.d(TAG, "Setting INPUT_MODE_PHONE as keyboard due to a TYPE_CLASS_PHONE input.");
+        getKeyboardSwitcher()
+            .setKeyboardMode(KeyboardSwitcher.INPUT_MODE_PHONE, attribute, restarting);
+        break;
+      case EditorInfo.TYPE_CLASS_TEXT:
+        Logger.d(TAG, "A TYPE_CLASS_TEXT input.");
+        final int textVariation = attribute.inputType & EditorInfo.TYPE_MASK_VARIATION;
         switch (textVariation) {
           case EditorInfo.TYPE_TEXT_VARIATION_EMAIL_ADDRESS:
           case EditorInfo.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS:
@@ -382,18 +441,13 @@ public abstract class AnySoftKeyboardSuggestions extends AnySoftKeyboardKeyboard
       default:
         Logger.d(TAG, "Setting INPUT_MODE_TEXT as keyboard due to a default input.");
         // No class. Probably a console window, or no GUI input connection
-        mAutoSpace = mPrefsAutoSpace;
         getKeyboardSwitcher()
             .setKeyboardMode(KeyboardSwitcher.INPUT_MODE_TEXT, attribute, restarting);
     }
 
-    final int textFlag = attribute.inputType & EditorInfo.TYPE_MASK_FLAGS;
-    if (IMEUtil.shouldHonorNoSuggestionsFlag(textFlag)) {
-      Logger.d(TAG, "Input requested NO_SUGGESTIONS.");
-      mPredictionOn = false;
+    if (isPredictionOn() && !mDictionariesSetupForSession) {
+      setDictionariesForCurrentKeyboard();
     }
-
-    mPredictionOn = mPredictionOn && mShowSuggestions;
 
     if (useDefaultCancelSuggestionsAction()) {
       mCancelSuggestionsAction.setCancelIconVisible(false);
@@ -422,6 +476,7 @@ public abstract class AnySoftKeyboardSuggestions extends AnySoftKeyboardKeyboard
     super.onFinishInput();
     mCancelSuggestionsAction.setCancelIconVisible(false);
     mPredictionOn = false;
+    mDictionariesSetupForSession = false;
     // Cancel any pending suggestion messages to prevent them from executing after input ends
     mKeyboardHandler.removeAllSuggestionMessages();
     mKeyboardHandler.sendEmptyMessageDelayed(
@@ -541,7 +596,8 @@ public abstract class AnySoftKeyboardSuggestions extends AnySoftKeyboardKeyboard
       // cursor moved
       if (isCurrentlyPredicting()) {
         final var newPosition = newSelEnd - candidatesStart;
-        if (newSelStart >= candidatesStart
+        if (candidatesStart >= 0
+            && newSelStart >= candidatesStart
             && newSelStart <= candidatesEnd
             && newPosition >= 0
             && newPosition <= mWord.charCount()) {
@@ -553,6 +609,12 @@ public abstract class AnySoftKeyboardSuggestions extends AnySoftKeyboardKeyboard
               "onUpdateSelection: inside the currently typed word to location %d.",
               newPosition);
           mWord.setCursorPosition(newPosition);
+        } else if (candidatesStart < 0
+            && candidatesEnd < 0
+            && newSelStart == newSelEnd
+            && matchesTypedWordBeforeCursor(ic, mWord)) {
+          Logger.d(
+              TAG, "onUpdateSelection: editor omitted candidate bounds, keeping active word.");
         } else {
           Logger.d(
               TAG, "onUpdateSelection: cursor moving outside the currently predicting" + " word");
@@ -667,6 +729,9 @@ public abstract class AnySoftKeyboardSuggestions extends AnySoftKeyboardKeyboard
       int[] nearByKeyCodes) {
     final InputConnection ic = getCurrentInputConnection();
     mKeyboardHandler.removeMessages(KeyboardUIStateHandler.MSG_RESTART_NEW_WORD_SUGGESTIONS);
+    if (isPredictionOn() && !mDictionariesSetupForSession) {
+      setDictionariesForCurrentKeyboard();
+    }
     if (isPredictionOn() && mWord.isEmpty() && isAlphabet(primaryCode) && isCursorTouchingWord()) {
       // A cursor touch/deletion can precede the delayed suggestion restart. Never start
       // composing only the new prefix while leaving the existing suffix outside its region.
@@ -1126,6 +1191,7 @@ public abstract class AnySoftKeyboardSuggestions extends AnySoftKeyboardKeyboard
 
         mSuggest.setupSuggestionsForKeyboard(
             buildersForKeyboard, getDictionaryLoadedListener(currentAlphabetKeyboard));
+        mDictionariesSetupForSession = true;
       }
     }
   }
@@ -1324,6 +1390,9 @@ public abstract class AnySoftKeyboardSuggestions extends AnySoftKeyboardKeyboard
     if (!isPredictionOn() || !mShowSuggestions) {
       clearSuggestions();
       return;
+    }
+    if (!mDictionariesSetupForSession) {
+      setDictionariesForCurrentKeyboard();
     }
 
     final WordComposer suggestionWord = mSelectedWord != null ? mSelectedWord : mWord;
@@ -1634,6 +1703,14 @@ public abstract class AnySoftKeyboardSuggestions extends AnySoftKeyboardKeyboard
     return isInnerWordCharacter(code) || Character.isDigit(code);
   }
 
+  private static boolean matchesTypedWordBeforeCursor(
+      @NonNull InputConnection ic, @NonNull WordComposer word) {
+    final CharSequence typed = word.getTypedWord();
+    if (TextUtils.isEmpty(typed) || word.cursorPosition() != word.charCount()) return false;
+    final CharSequence before = ic.getTextBeforeCursor(typed.length(), 0);
+    return before != null && before.toString().endsWith(typed.toString());
+  }
+
   private boolean isCursorTouchingWord() {
     InputConnection ic = getCurrentInputConnection();
     if (ic == null) {
@@ -1709,6 +1786,7 @@ public abstract class AnySoftKeyboardSuggestions extends AnySoftKeyboardKeyboard
   }
 
   public void closeDictionaries() {
+    mDictionariesSetupForSession = false;
     mSuggest.closeDictionaries();
   }
 

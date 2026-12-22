@@ -108,6 +108,8 @@ public class SoftKeyboard extends PublicNotices {
   @Override
   public void onStartInput(EditorInfo attribute, boolean restarting) {
     mInputSessionId++;
+    mSuppressSuggestionsForCurrentWord = false;
+    mSawWordBoundaryAfterSuppression = false;
     super.onStartInput(attribute, restarting);
   }
 
@@ -232,8 +234,8 @@ public class SoftKeyboard extends PublicNotices {
     closeAdvancedLtClipboard(true);
     mSuppressSuggestionsForCurrentWord = false;
     mSawWordBoundaryAfterSuppression = false;
-    if (!BuildConfig.TESTING_BUILD) updateKeyboardGeometry();
     super.onStartInputView(attribute, restarting);
+    if (!BuildConfig.TESTING_BUILD) updateKeyboardGeometry();
     if (BuildConfig.TESTING_BUILD) {
       return;
     }
@@ -583,6 +585,17 @@ public class SoftKeyboard extends PublicNotices {
       }
     }
     super.onKey(primaryCode, key, multiTapIndex, nearByKeyCodes, fromUI);
+    if (mSuppressSuggestionsForCurrentWord && !hasSuggestionWord()) {
+      mSuppressSuggestionsForCurrentWord = false;
+      mSawWordBoundaryAfterSuppression = false;
+    }
+  }
+
+  @Override
+  public void abortCorrectionAndResetPredictionState(boolean disabledUntilNextInputStart) {
+    mSuppressSuggestionsForCurrentWord = false;
+    mSawWordBoundaryAfterSuppression = false;
+    super.abortCorrectionAndResetPredictionState(disabledUntilNextInputStart);
   }
 
   @Override
